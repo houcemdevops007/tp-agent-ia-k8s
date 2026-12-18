@@ -46,6 +46,8 @@ th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px soli
 th{background:#eef0eb}
 .schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
 .schema pre{background:none;color:var(--encre);padding:0}
+figure.schema{margin:16px 0;padding:8px}
+figure.schema img{display:block;width:100%;height:auto}
 details.fichier{margin:10px 0 18px;border:1px solid var(--trait);border-radius:6px;background:var(--papier)}
 details.fichier summary{cursor:pointer;padding:12px 16px;font-weight:600;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
 details.fichier summary span{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-weight:400;color:var(--doux)}
@@ -83,19 +85,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 
 <h2 id="s0"><span class="n">0</span>Vue d'ensemble</h2>
 <p>À la fin du TP, quand une application casse dans votre cluster, vous recevez en moins de 2 minutes un email qui explique la cause, montre les preuves (événements, logs) et propose une correction. Un clic applique la correction ; un dernier email confirme que l'alerte est résolue.</p>
-<div class="schema"><pre>  Application en panne (namespace demo)
-        │  métriques kube-state-metrics
-        ▼
-  PROMETHEUS ── règle d'alerte (1 min) ──► ALERTMANAGER ──┬──► email « brut » ──────────────┐
-                                                          │                                  ▼
-                                                          └──► webhook ──► AGENT IA       MAILPIT
-                                                                           │ 1. lit pod, événements, logs   (boîte mail
-                                                                           │ 2. demande un diagnostic         du TP)
-                                                                           │    à Ollama (JSON)                ▲
-                                                                           │ 3. vérifie l'action proposée      │
-                                                                           └ 4. email [INCIDENT] + bouton ─────┤
-  Vous cliquez « Appliquer » ──► AGENT patche le Deployment ── email [ACTION] ─────────────────┤
-  L'alerte disparaît ──► Alertmanager envoie « resolved » ──► AGENT ── email [RÉSOLU] ──────────┘</pre></div>
+<figure class="schema"><a href="assets/flux-incident.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/flux-incident.png" alt="Flux de gestion d'incident : application en panne, kube-state-metrics, Prometheus, Alertmanager, email brut et webhook vers l'agent IA ; l'agent lit le pod, interroge Ollama, vérifie l'action et envoie l'email INCIDENT avec un bouton Appliquer ; le clic applique le patch, l'application est rétablie, Alertmanager envoie resolved et l'agent envoie l'email RÉSOLU." width="1754" height="896"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 
 <h3>Ce que vous allez apprendre</h3>
 <ul>
