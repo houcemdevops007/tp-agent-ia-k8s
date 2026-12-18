@@ -1,0 +1,32 @@
+# TP — Agent IA d'incidents Kubernetes
+
+Chaque candidat monte sur son propre cluster une chaîne complète :
+
+```
+Prometheus (règles) → Alertmanager → agent IA (Python + Ollama) → emails Mailpit
+                                          └→ bouton « Appliquer » → correction validée → email de résolution
+```
+
+**Énoncé du TP :** ouvrir `index.html` dans un navigateur.
+
+| Dossier | Contenu |
+|---|---|
+| `agent/` | Code de l'agent (FastAPI), tests, Dockerfile |
+| `manifests/00-mailpit.yaml` | Boîte mail du TP (SMTP 1025, interface web NodePort 30825) |
+| `manifests/01-prometheus-values.yaml` | Valeurs Helm de kube-prometheus-stack, routage Alertmanager |
+| `manifests/02-regles-alertes.yaml` | Règles : image introuvable, OOMKilled, CrashLoop |
+| `manifests/03-agent.yaml` | RBAC minimal, ConfigMap, Deployment et Service (NodePort 30880) de l'agent |
+| `manifests/scenarios/` | Trois applications à casser |
+| `tp/` | Source de l'énoncé et `build.py` qui régénère `index.html` |
+
+Garde-fous de l'agent : liste blanche de 5 actions, namespaces autorisés, bornes (mémoire ≤ 1 Gi,
+réplicas 1–5), validation humaine par lien à jeton unique valable 1 h, compte de service sans accès aux Secrets.
+
+Tests locaux (sans cluster) :
+
+```bash
+cd agent && python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt pytest aiosmtpd && python -m pytest -q tests
+```
+
+Khlifi Houcem — Lead DevSecOps & Cloud
