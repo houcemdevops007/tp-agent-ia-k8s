@@ -42,8 +42,9 @@ def recevoir(paquet: dict, taches: BackgroundTasks) -> dict:
         if not etiquettes.get("pod") or not etiquettes.get("namespace"):
             log.info("alerte %s ignorée : pas de pod", etiquettes.get("alertname"))
             continue
-        if store.lire(empreinte):
-            continue  # déjà connue : Alertmanager renvoie les alertes en cours régulièrement
+        connu = store.lire(empreinte)
+        if connu and connu.etat != "resolu":
+            continue  # déjà en cours : Alertmanager renvoie les alertes actives régulièrement
         inc = store.Incident(empreinte=empreinte, alerte=etiquettes.get("alertname", "?"),
                              namespace=etiquettes["namespace"], pod=etiquettes["pod"])
         store.sauver(inc)

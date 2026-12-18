@@ -91,6 +91,10 @@ def test_cycle_complet(env, monkeypatch):
     print("\n".join(s for s, _ in lus(boite)))
     assert client.get("/").status_code == 200
 
+    # la même panne revient plus tard : nouvel incident, nouvel email
+    client.post("/alertmanager", json=alerte("firing"))
+    assert len(boite.messages) == 4 and lus(boite)[3][0].startswith("[INCIDENT]")
+
 
 def test_garde_fous(env, monkeypatch):
     client, boite, appels = env

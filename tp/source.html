@@ -22,7 +22,8 @@ nav.sommaire a{white-space:nowrap;color:var(--doux);text-decoration:none;padding
 nav.sommaire a:hover,nav.sommaire a:focus-visible{background:var(--vert-clair);color:var(--vert)}
 .avancement{margin-left:auto;font-size:.85rem;color:var(--doux);white-space:nowrap;padding-left:12px}
 .page{padding:8px 24px 80px}
-h2{scroll-margin-top:56px;font-size:1.6rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--encre);display:flex;gap:.5em;align-items:baseline}
+h2,h3{scroll-margin-top:56px}
+h2{font-size:1.6rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--encre);display:flex;gap:.5em;align-items:baseline}
 h2 .n{font-variant-numeric:tabular-nums;color:var(--vert)}
 h3{font-size:1.15rem;margin:1.8em 0 .4em}
 p,li{max-width:74ch}
@@ -46,9 +47,19 @@ th{background:#eef0eb}
 .schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
 .schema pre{background:none;color:var(--encre);padding:0}
 details.fichier{margin:10px 0 18px;border:1px solid var(--trait);border-radius:6px;background:var(--papier)}
-details.fichier summary{cursor:pointer;padding:10px 14px;font-weight:600}
-details.fichier .bloc{margin:0}
-details.fichier pre{border-radius:0 0 6px 6px}
+details.fichier summary{cursor:pointer;padding:12px 16px;font-weight:600;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+details.fichier summary span{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-weight:400;color:var(--doux)}
+details.fichier[open] summary{border-bottom:1px solid var(--trait)}
+details.fichier .contenu{padding:4px 16px 16px}
+.role{background:var(--vert-clair);padding:10px 14px;border-radius:4px}
+.morceau{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--trait)}
+.morceau:first-of-type{border-top:0}
+.lignes{font-size:.82rem;color:var(--doux);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.morceau .bloc{margin:0 0 10px}
+.explication p:first-child{margin-top:0}
+.explication pre{background:#eef0eb;color:var(--encre);padding:10px 12px;font-size:12.5px}
+.rappels{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:4px 16px 8px;margin:16px 0}
+.rappels h4{margin:12px 0 0;font-size:1rem}
 .signature{margin-top:60px;padding-top:16px;border-top:1px solid var(--trait);color:var(--doux);font-size:.92rem}
 :focus-visible{outline:2px solid var(--vert);outline-offset:2px}
 @media (max-width:600px){.tete h1{font-size:1.7rem}h2{font-size:1.35rem}}
@@ -64,7 +75,7 @@ details.fichier pre{border-radius:0 0 6px 6px}
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="#s0">0 · Vue d'ensemble</a><a href="#s1">1 · Mailpit</a><a href="#s2">2 · Prometheus</a><a href="#s3">3 · Alertes</a><a href="#s4">4 · L'agent</a><a href="#s5">5 · Déploiement</a><a href="#s6">6 · Incidents</a><a href="#s7">7 · Dépannage</a><a href="#s8">8 · Pour aller plus loin</a>
+<a href="#s0">0 · Vue d'ensemble</a><a href="#s1">1 · Mailpit</a><a href="#s2">2 · Prometheus</a><a href="#s3">3 · Alertes</a><a href="#s4">4 · L'agent</a><a href="#lecture">4.7 · Le code expliqué</a><a href="#s5">5 · Déploiement</a><a href="#s6">6 · Incidents</a><a href="#s7">7 · Dépannage</a><a href="#s8">8 · Pour aller plus loin</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -270,8 +281,8 @@ pip install -r requirements.txt pytest aiosmtpd
 python -m pytest -q tests          # 4 passed
 cd ..</code></pre></div>
 
-<h3>Le code complet</h3>
-<p>Le code est dans <code>agent/app/</code>. Il est reproduit ici pour la lecture en classe.</p>
+<h3 id="lecture">4.7 Lecture guidée du code, fichier par fichier</h3>
+<p>Voici tout le code de <code>agent/app/</code>, découpé en morceaux, chacun suivi de son explication. Ouvrez les fichiers dans l'ordre proposé : on part de la configuration et de la mémoire, on finit par <code>main.py</code>, qui utilise tous les autres. Les numéros de lignes correspondent aux fichiers du dépôt.</p>
 {{fichiers}}
 
 <h2 id="s5"><span class="n">5</span>Construire et déployer l'agent</h2>
