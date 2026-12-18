@@ -853,23 +853,7 @@ kubectl -n demo logs deploy/api-commandes      # « Connecté à postgres.demo.s
 <h2 id="s9"><span class="n">9</span>Une console pour piloter l'agent, déployée en opérateur</h2>
 <p>Jusqu'ici, changer le modèle, le prompt ou ajouter une alerte demandait de modifier des fichiers YAML et de redéployer. Dans cette dernière partie, on ajoute une <b>console web</b> et un <b>opérateur Kubernetes</b>. L'équipe d'astreinte pourra déclarer de nouvelles alertes, ajuster le prompt et le comparer sur des pannes types, et suivre les incidents, sans toucher au code de l'agent.</p>
 
-<div class="schema"><pre>                     Console web (NodePort 30881)
-                   ┌─────────────────────────────────────────────────────┐
-   Navigateur ───► │ Vue d'ensemble · Incidents · Règles · Agent · Bac à sable │
-                   └───────┬───────────────────────┬─────────────────┬───┘
-            crée / modifie │                       │ lit             │ teste un prompt
-                           ▼                       ▼                 ▼
-          ┌──────────────────────────┐     Agent /api/incidents    Ollama
-          │ RegleAlerte (CRD)        │     Prometheus /api/v1/rules
-          │ ConfigurationAgent (CRD) │
-          └───────────┬──────────────┘
-                      │ observées par
-                      ▼
-               OPÉRATEUR (kopf)
-          ┌───────────┴─────────────────────────────┐
-          ▼                                         ▼
-  PrometheusRule (monitoring)            ConfigMap agent-ia-reglages
-  → Prometheus charge l'alerte           → montée dans l'agent, relue à chaque incident</pre></div>
+<figure class="schema"><a href="assets/architecture-console.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/architecture-console.png" alt="Architecture de la console : le navigateur utilise la console web (NodePort 30881) ; la console crée ou modifie les CRD RegleAlerte et ConfigurationAgent, lit l'agent et Prometheus, teste les prompts avec Ollama ; l'opérateur kopf observe les CRD et crée la PrometheusRule dans monitoring et la ConfigMap agent-ia-reglages relue par l'agent." width="1754" height="896"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 
 <h3>Pourquoi un opérateur plutôt qu'une console qui modifie tout elle-même ?</h3>
 <table>
