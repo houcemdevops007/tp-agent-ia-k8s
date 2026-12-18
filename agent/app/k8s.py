@@ -35,7 +35,7 @@ def deployment_du_pod(namespace: str, pod) -> str | None:
     return None
 
 
-def faits_du_pod(namespace: str, nom: str) -> dict:
+def faits_du_pod(namespace: str, nom: str, lignes_logs: int = config.LIGNES_LOGS) -> dict:
     """Faits observés par le code (jamais inventés par le LLM)."""
     pod = _core().read_namespaced_pod(nom, namespace)
     conteneurs = []
@@ -59,7 +59,7 @@ def faits_du_pod(namespace: str, nom: str) -> dict:
     logs = ""
     for prec in (True, False):  # logs du conteneur précédent (celui qui a planté) d'abord
         try:
-            logs = _core().read_namespaced_pod_log(nom, namespace, previous=prec, tail_lines=config.LIGNES_LOGS)
+            logs = _core().read_namespaced_pod_log(nom, namespace, previous=prec, tail_lines=lignes_logs)
             if logs:
                 break
         except client.ApiException:
@@ -102,7 +102,8 @@ class ActionRefusee(Exception):
 def verifier_namespace(namespace: str) -> None:
     if namespace in config.NAMESPACES_INTERDITS:
         raise ActionRefusee(f"namespace {namespace} protégé")
-    if config.NAMESPACES_AUTORISES and namespace not in config.NAMESPACES_AUTORISES:
+    autorises = config.reglages()["namespaces_autorises"]
+    if autorises and namespace not in autorises:
         raise ActionRefusee(f"namespace {namespace} hors du périmètre de l'agent")
 
 
@@ -115,6 +116,7 @@ def _memoire_mi(valeur: str) -> int:
 
 def valider(action: str, parametres: dict, faits: dict) -> dict:
     """Vérifie l'action proposée par le LLM. Retourne les paramètres nettoyés ou lève ActionRefusee."""
+    r = config.reglages()
     if action not in ACTIONS:
         raise ActionRefusee(f"action inconnue : {action}")
     if action == "aucune":
@@ -124,16 +126,16 @@ def valider(action: str, parametres: dict, faits: dict) -> dict:
     verifier_namespace(faits["namespace"])
     if action == "augmenter_memoire":
         mi = _memoire_mi(parametres.get("memoire", ""))
-        if mi > config.MEMOIRE_MAX_MI:
-            raise ActionRefusee(f"{mi}Mi dépasse le maximum autorisé ({config.MEMOIRE_MAX_MI}Mi)")
+        if mi > r["memoire_max_mi"]:
+            raise ActionRefusee(f"{mi}Mi dépasse le maximum autorisé ({r['memoire_max_mi']}Mi)")
         conteneur = parametres.get("conteneur") or faits["conteneurs"][0]["nom"]
         if conteneur not in faits["limites"]:
             raise ActionRefusee(f"conteneur inconnu : {conteneur}")
         return {"memoire": f"{mi}Mi", "conteneur": conteneur}
     if action == "ajuster_replicas":
         n = int(parametres.get("replicas", -1))
-        if not 1 <= n <= config.REPLICAS_MAX:
-            raise ActionRefusee(f"replicas doit être entre 1 et {config.REPLICAS_MAX}")
+        if not 1 <= n <= r["replicas_max"]:
+            raise ActionRefusee(f"replicas doit être entre 1 et {r['replicas_max']}")
         return {"replicas": n}
     if action == "revenir_version_precedente":
         images = images_precedentes(faits["namespace"], faits["deployment"])

@@ -84,12 +84,16 @@ spec:
             httpGet: {path: /sante, port: 8080}
           volumeMounts:
             - {name: data, mountPath: /data}
+            # partie 9 : réglages écrits par l'opérateur, relus à chaque incident (optional : absent avant la partie 9)
+            - {name: reglages, mountPath: /etc/agent, readOnly: true}
           resources:
             requests: {cpu: 50m, memory: 128Mi}
             limits: {memory: 256Mi}
       volumes:
         - name: data
           emptyDir: {}
+        - name: reglages
+          configMap: {name: agent-ia-reglages, optional: true}
 ---
 apiVersion: v1
 kind: Service

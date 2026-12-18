@@ -13,6 +13,7 @@ os.environ["BASE_SQLITE"] = tempfile.mktemp(suffix=".db")
 os.environ["SMTP_HOTE"] = "127.0.0.1"
 os.environ["SMTP_PORT"] = "8025"
 os.environ["URL_PUBLIQUE"] = "http://testserver"
+os.environ["FICHIER_REGLAGES"] = tempfile.mktemp(suffix=".json")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -43,7 +44,7 @@ def env(monkeypatch):
     ctl.start()
     appels = []
     monkeypatch.setattr(k8s, "connecter", lambda: None)
-    monkeypatch.setattr(k8s, "faits_du_pod", lambda ns, pod: dict(FAITS_OOM, namespace=ns, pod=pod))
+    monkeypatch.setattr(k8s, "faits_du_pod", lambda ns, pod, *_: dict(FAITS_OOM, namespace=ns, pod=pod))
     monkeypatch.setattr(k8s, "appliquer", lambda a, p, ns, dep: appels.append((a, p, ns, dep)) or f"{a} {p}")
     with TestClient(main.app) as client:
         yield client, boite, appels
@@ -70,7 +71,7 @@ def test_cycle_complet(env, monkeypatch):
     reponses = iter(["pas du json", json.dumps({
         "cause": "Mémoire insuffisante", "explication": "OOMKilled code 137", "action": "augmenter_memoire",
         "parametres": {"conteneur": "stress", "memoire": "128Mi"}, "commande_manuelle": "kubectl ...", "confiance": 0.9})])
-    monkeypatch.setattr(llm, "_demande", lambda messages: next(reponses))
+    monkeypatch.setattr(llm, "_demande", lambda messages, *_: next(reponses))
 
     assert client.post("/alertmanager", json=alerte("firing")).status_code == 200
     client.post("/alertmanager", json=alerte("firing"))  # renvoi : ignoré
@@ -98,7 +99,7 @@ def test_cycle_complet(env, monkeypatch):
 
 def test_garde_fous(env, monkeypatch):
     client, boite, appels = env
-    monkeypatch.setattr(llm, "_demande", lambda m: json.dumps({
+    monkeypatch.setattr(llm, "_demande", lambda m, *_: json.dumps({
         "cause": "x", "action": "augmenter_memoire", "parametres": {"conteneur": "stress", "memoire": "64Gi"}}))
     client.post("/alertmanager", json=alerte("firing", "f2"))
     assert "refus" in main.store.lire("f2").diagnostic
@@ -158,3 +159,25 @@ def test_faits_et_rollback(monkeypatch):
     assert f["conteneurs"][0]["en_attente"]["raison"] == "ImagePullBackOff"
     assert f["evenements"][-1].startswith("Warning Failed")
     assert k8s.valider("revenir_version_precedente", {}, f) == {"images": {"web": "nginx:1.27"}}
+
+
+def test_reglages_a_chaud(env, monkeypatch):
+    """Le fichier écrit par l'opérateur change modèle, consignes et garde-fous sans redémarrage."""
+    from app import config
+    client, boite, _ = env
+    vus = []
+    monkeypatch.setattr(llm, "_demande", lambda messages, modele, temp: vus.append((messages[0]["content"], modele, temp)) or json.dumps(
+        {"cause": "x", "action": "ajuster_replicas", "parametres": {"replicas": 4}}))
+    with open(config.FICHIER_REGLAGES, "w") as f:
+        json.dump({"modele": "llama3.1:8b", "temperature": 0.3, "consignes": "Ne propose jamais plus de 3 réplicas.",
+                   "replicas_max": 3}, f)
+    client.post("/alertmanager", json=alerte("firing", "f3"))
+    prompt, modele, temp = vus[-1]
+    assert modele == "llama3.1:8b" and temp == 0.3 and "jamais plus de 3" in prompt
+    assert "replicas doit être entre 1 et 3" in main.store.lire("f3").diagnostic["refus"]
+    etat = client.get("/api/etat").json()
+    assert etat["reglages"]["replicas_max"] == 3
+    incidents = client.get("/api/incidents").json()
+    assert incidents and all("jeton" not in i for i in incidents)
+    os.remove(config.FICHIER_REGLAGES)
+    assert config.reglages()["modele"] == config.OLLAMA_MODELE

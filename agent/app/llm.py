@@ -27,27 +27,39 @@ Règles :
 """
 
 
-def _demande(messages: list[dict]) -> str:
+def prompt_systeme(consignes: str = "") -> str:
+    """Le prompt de base, suivi des consignes de l'équipe saisies dans la console."""
+    if not consignes.strip():
+        return SYSTEME
+    return SYSTEME + "\nConsignes de l'équipe (prioritaires sur les règles ci-dessus si elles sont plus strictes) :\n" + consignes.strip()
+
+
+def _demande(messages: list[dict], modele: str, temperature: float) -> str:
     r = httpx.post(
         f"{config.OLLAMA_URL}/api/chat",
-        json={"model": config.OLLAMA_MODELE, "messages": messages, "stream": False,
-              "format": "json", "options": {"temperature": 0.1}},
+        json={"model": modele, "messages": messages, "stream": False,
+              "format": "json", "options": {"temperature": temperature}},
         timeout=config.OLLAMA_TIMEOUT_S,
     )
     r.raise_for_status()
     return r.json()["message"]["content"]
 
 
-def diagnostiquer(alerte: dict, faits: dict) -> dict:
-    """Retourne le diagnostic du modèle (dict). Une nouvelle tentative si la réponse n'est pas exploitable."""
+def diagnostiquer(alerte: dict, faits: dict, reglages: dict | None = None) -> dict:
+    """Retourne le diagnostic du modèle (dict). Une nouvelle tentative si la réponse n'est pas exploitable.
+
+    reglages : modèle, température et consignes ; par défaut ceux en vigueur (config.reglages()).
+    La console les passe explicitement pour tester un prompt avant de l'enregistrer.
+    """
+    r = reglages or config.reglages()
     messages = [
-        {"role": "system", "content": SYSTEME},
+        {"role": "system", "content": prompt_systeme(r.get("consignes", ""))},
         {"role": "user", "content": "ALERTE:\n" + json.dumps(alerte, ensure_ascii=False)
             + "\n\nFAITS:\n" + json.dumps(faits, ensure_ascii=False, default=str)},
     ]
     derniere_erreur = ""
     for _ in range(2):
-        texte = _demande(messages)
+        texte = _demande(messages, r["modele"], float(r["temperature"]))
         try:
             d = json.loads(texte)
             if not isinstance(d, dict) or "cause" not in d or "action" not in d:

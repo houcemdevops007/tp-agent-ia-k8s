@@ -4,6 +4,8 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
+from dataclasses import asdict
+
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
@@ -16,7 +18,7 @@ log = logging.getLogger("agent")
 @asynccontextmanager
 async def cycle_de_vie(_app):
     k8s.connecter()
-    log.info("agent prêt — modèle %s sur %s", config.OLLAMA_MODELE, config.OLLAMA_URL)
+    log.info("agent prêt — modèle %s sur %s", config.reglages()["modele"], config.OLLAMA_URL)
     yield
 
 
@@ -58,7 +60,7 @@ def recevoir(paquet: dict, taches: BackgroundTasks) -> dict:
 def analyser(empreinte: str, alerte: dict) -> None:
     inc = store.lire(empreinte)
     try:
-        faits = k8s.faits_du_pod(inc.namespace, inc.pod)
+        faits = k8s.faits_du_pod(inc.namespace, inc.pod, int(config.reglages()["lignes_logs"]))
     except Exception as e:  # pod déjà supprimé, droits manquants…
         log.warning("contexte illisible : %s", e)
         faits = {"namespace": inc.namespace, "pod": inc.pod, "erreur": str(e), "conteneurs": [], "limites": {}}
@@ -119,6 +121,20 @@ def resoudre(empreinte: str) -> None:
     store.sauver(inc)
     mail.incident_resolu(inc)
     log.info("incident résolu %s/%s", inc.namespace, inc.pod)
+
+
+# ---------------------------------------------------------------- partie 9 : API lue par la console
+
+@app.get("/api/incidents")
+def api_incidents() -> list[dict]:
+    """Tous les incidents, sans le jeton d'approbation (secret)."""
+    return [{k: v for k, v in asdict(i).items() if k != "jeton"} for i in store.tous()]
+
+
+@app.get("/api/etat")
+def api_etat() -> dict:
+    """Réglages en vigueur, tels que l'agent les lit en ce moment."""
+    return {"reglages": config.reglages(), "ollama": config.OLLAMA_URL, "fichier_reglages": config.FICHIER_REGLAGES}
 
 
 @app.get("/", response_class=HTMLResponse)

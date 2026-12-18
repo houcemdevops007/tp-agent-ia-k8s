@@ -1,4 +1,5 @@
 """Configuration de l'agent : tout vient des variables d'environnement."""
+import json
 import os
 
 
@@ -28,3 +29,28 @@ REPLICAS_MAX = _int("REPLICAS_MAX", 5)
 # Namespaces où l'agent a le droit d'agir (vide = tous sauf les namespaces système)
 NAMESPACES_AUTORISES = [n for n in os.environ.get("NAMESPACES_AUTORISES", "").split(",") if n]
 NAMESPACES_INTERDITS = ["kube-system", "kube-public", "monitoring", "agent-ia", "mailpit"]
+
+# ---------------------------------------------------------------- réglages modifiables à chaud (partie 9)
+# L'opérateur écrit ce fichier (ConfigMap agent-ia-reglages montée en volume). Kubernetes met à jour
+# le fichier monté sans redémarrer le pod : l'agent le relit à chaque incident.
+FICHIER_REGLAGES = os.environ.get("FICHIER_REGLAGES", "/etc/agent/reglages.json")
+
+
+def reglages() -> dict:
+    """Réglages en vigueur : valeurs de l'environnement, remplacées par celles du fichier s'il existe."""
+    r = {
+        "modele": OLLAMA_MODELE,
+        "temperature": float(os.environ.get("TEMPERATURE", "0.1")),
+        "consignes": os.environ.get("PROMPT_CONSIGNES", ""),
+        "lignes_logs": LIGNES_LOGS,
+        "memoire_max_mi": MEMOIRE_MAX_MI,
+        "replicas_max": REPLICAS_MAX,
+        "namespaces_autorises": NAMESPACES_AUTORISES,
+    }
+    try:
+        with open(FICHIER_REGLAGES, encoding="utf-8") as f:
+            fichier = json.load(f)
+        r.update({k: v for k, v in fichier.items() if k in r and v not in (None, "")})
+    except (OSError, ValueError):
+        pass  # pas de fichier (partie 9 pas encore faite) ou fichier illisible : valeurs par défaut
+    return r
