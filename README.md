@@ -2,12 +2,12 @@
 
 | Jour | Énoncé | Dossier |
 |---|---|---|
-| 1 | `index.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
+| 1 | `tp1.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
 | 2 | `tp2.html` — TP2 serveur MCP et agent LangGraph | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
 | 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
 | Final | `tp5.html` — TP5 automatisation avec n8n : alertes enrichies, assistant MCP, promotion approuvée, rapport quotidien | `tp5-n8n/` |
-| — | `formation.html` — programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow + n8n) |
+| — | `index.html` — accueil : programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow + n8n) |
 
 Régénérer les énoncés : `python3 tp/build.py && python3 tp/build_tps.py`.
 
@@ -20,7 +20,7 @@ Prometheus (règles) → Alertmanager → agent IA (Python + Ollama) → emails 
                                           └→ bouton « Appliquer » → correction validée → email de résolution
 ```
 
-**Énoncé du TP :** ouvrir `index.html` dans un navigateur.
+**Énoncé du TP :** ouvrir `tp1.html` (accueil de la formation : `index.html`) dans un navigateur.
 
 **VM outils partagés (Langfuse, MLflow) pour les TP suivants :** voir [`vm-outils/`](vm-outils/README.md).
 
@@ -36,7 +36,7 @@ Prometheus (règles) → Alertmanager → agent IA (Python + Ollama) → emails 
 | `manifests/05-console.yaml` | Console web + opérateur kopf (un pod, deux conteneurs, NodePort 30881) |
 | `manifests/06-configuration-agent.yaml` | Configuration de départ de l'agent |
 | `console/` | Opérateur (`operateur.py`), API et page de la console (`web.py`, `static/index.html`), tests |
-| `tp/` | Source de l'énoncé et `build.py` qui régénère `index.html` |
+| `tp/` | Source de l'énoncé et `build.py` qui régénère `tp1.html` |
 
 Garde-fous de l'agent : liste blanche de 5 actions, namespaces autorisés, bornes (mémoire ≤ 1 Gi,
 réplicas 1–5), validation humaine par lien à jeton unique valable 1 h, compte de service sans accès aux Secrets.

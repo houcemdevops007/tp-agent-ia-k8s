@@ -1,4 +1,4 @@
-"""Génère index.html : tp/source.html + lecture guidée du code (tp/explications.py)."""
+"""Génère tp1.html : tp/source.html + lecture guidée du code (tp/explications.py)."""
 import ast
 import html
 import pathlib
@@ -62,5 +62,5 @@ def lecture_guidee() -> str:
 
 
 source = (RACINE / "tp/source.html").read_text()
-(RACINE / "index.html").write_text(source.replace("{{fichiers}}", lecture_guidee()))
-print("index.html généré")
+(RACINE / "tp1.html").write_text(source.replace("{{fichiers}}", lecture_guidee()))
+print("tp1.html généré")
