@@ -51,12 +51,13 @@ def diagnostiquer_incident(namespace: str, pod: str) -> str: ...</code></pre></d
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=HOTES, ...))
 mcp.run(transport="streamable-http")          # un seul point d'entrée HTTP : /mcp</code></pre></div>
 <p>Deux transports existent : <b>stdio</b> (le client lance le serveur comme un processus local) et <b>Streamable HTTP</b> (le serveur tourne à distance, ici dans le cluster). La liste <code>allowed_hosts</code> refuse les requêtes dont l'en-tête Host est inconnu (code 421), ce qui protège contre le DNS rebinding.</p>
-<label class="etape"><input type="checkbox"><span>Lancer les tests</span></label>
+<label class="etape"><input type="checkbox"><span>Créer l'environnement Python (une seule fois) et lancer les tests</span></label>
 <div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s                     # racine du dépôt
-sudo apt-get install -y python3-venv     # Debian / Ubuntu, si « ensurepip is not available »
+sudo apt-get install -y python3-venv     # nécessaire sur Debian (« ensurepip is not available » sinon)
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r tp2-mcp/serveur/requirements.txt -r tp2-mcp/agent/requirements.txt -r tp3-rag/requirements.txt pytest anyio
 python -m pytest -q tp2-mcp/tests        # 6 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
+<p>Une fois le venv activé, l'invite commence par <code>(.venv)</code> et la commande <code>python</code> existe (sur Debian, seul <code>python3</code> existe hors venv). Dans chaque nouveau terminal : <code>. ~/tp-agent-ia-k8s/.venv/bin/activate</code>.</p>
 
 <h2 id="s2"><span class="n">2</span>Déployer le serveur dans le cluster</h2>
 <label class="etape"><input type="checkbox"><span>Construire l'image (depuis la racine du dépôt)</span></label>
@@ -64,11 +65,29 @@ python -m pytest -q tp2-mcp/tests        # 6 passed : vrai client MCP en mémoir
 export IMAGE_MCP=registry.efi-academy.com/$CANDIDAT/mcp-k8s:1.0
 docker build -f tp2-mcp/serveur/Dockerfile -t $IMAGE_MCP .
 docker push $IMAGE_MCP</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Donner au namespace l'accès au registre Harbor</span></label>
+<p>Le manifeste crée le namespace <code>agent-ia</code> s'il n'existe pas encore. Si votre projet Harbor est privé, le pod ne peut pas télécharger l'image sans identifiants (<code>ImagePullBackOff</code>, <code>401 Unauthorized</code>). Le plus sûr : tester le login avec Docker, puis copier ces identifiants dans le secret, sans retaper le mot de passe.</p>
+<div class="bloc"><pre><code>docker login registry.efi-academy.com -u &lt;compte&gt;      # « Login Succeeded » obligatoire
+kubectl create namespace agent-ia --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n agent-ia create secret generic harbor --type=kubernetes.io/dockerconfigjson \
+  --from-file=.dockerconfigjson=$HOME/.docker/config.json
+# variante : kubectl -n agent-ia create secret docker-registry harbor --docker-server=registry.efi-academy.com \
+#            --docker-username='&lt;compte&gt;' --docker-password='&lt;mot de passe&gt;'</code></pre></div>
+<div class="note"><b>Deux pièges fréquents</b> avec la variante : des apostrophes typographiques (<code>‘compte’</code>, copiées depuis un document) ou une espace avant l'apostrophe finale du mot de passe. Elles font partie de la valeur, et Harbor répond 401. Vérifiez ce que contient le secret : <code>kubectl -n agent-ia get secret harbor -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d</code>. Pour une classe, préférez un compte robot Harbor en lecture seule.</div>
 <label class="etape"><input type="checkbox"><span>Déployer et vérifier</span></label>
 <div class="bloc"><pre><code>sed -e "s#IMAGE_MCP#$IMAGE_MCP#" -e "s#IP_DU_NOEUD#$IP_NOEUD#" tp2-mcp/manifests/serveur-mcp.yaml | kubectl apply -f -
 kubectl -n agent-ia rollout status deploy/mcp-k8s
 kubectl -n agent-ia logs deploy/mcp-k8s | tail -3       # « Uvicorn running on http://0.0.0.0:8080 »
+kubectl -n agent-ia patch sa mcp-k8s -p '{"imagePullSecrets":[{"name":"harbor"}]}'   # si secret Harbor
+kubectl -n agent-ia rollout restart deploy/mcp-k8s && kubectl -n agent-ia rollout status deploy/mcp-k8s
 echo "Serveur MCP : http://$IP_NOEUD:30882/mcp"</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Premier échange MCP à la main</span></label>
+<p>Ouvrir l'URL dans un navigateur affiche <code>Not Acceptable: Client must accept text/event-stream</code> : c'est normal, et cela prouve que le serveur répond. Un client MCP envoie des requêtes POST JSON-RPC ; voici la première, <code>initialize</code> :</p>
+<div class="bloc"><pre><code>curl -s -X POST http://$IP_NOEUD:30882/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+# event: message
+# data: {"jsonrpc":"2.0","id":1,"result":{... "serverInfo":{"name":"k8s-incidents", ...}, "instructions":"Outils pour enquêter ..."}}</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Explorer le serveur avec MCP Inspector</span></label>
 <p>MCP Inspector est l'outil officiel pour tester un serveur MCP. Il demande <b>Node.js 22</b> (22.7.5 ou plus) et s'ouvre dans le navigateur : interface sur le port 6274 (et 6275 pour son bac à sable ; les versions 1.x utilisaient 6277 pour leur proxy).</p>
 <div class="bloc"><pre><code># si node --version n'affiche pas v22 ou plus (Ubuntu / Debian)
@@ -77,10 +96,12 @@ sudo apt-get install -y nodejs
 node --version
 
 npx @modelcontextprotocol/inspector</code></pre></div>
+<div class="note"><b>Écran « Pending kernel upgrade » pendant <code>apt-get</code>.</b> C'est <code>needrestart</code>, sans rapport avec Node.js : validez avec Entrée (ou Tab puis Entrée). S'il ne répond pas, depuis un second terminal : <code>sudo pkill -f needrestart; sudo pkill whiptail</code>, puis <code>sudo dpkg --configure -a</code>. Pour ne plus l'avoir : <code>sudo mkdir -p /etc/needrestart/conf.d; echo '$nrconf{restart} = "a"; $nrconf{kernelhints} = 0;' | sudo tee /etc/needrestart/conf.d/90-tp.conf</code>. Si <code>node --version</code> affiche v18 et que <code>npx</code> manque, c'est le paquet Debian : <code>sudo apt-get remove -y nodejs npm</code>, puis relancez le script NodeSource et vérifiez <code>apt-cache policy nodejs</code> (candidat 22.x).</div>
 <div class="note"><b>Inspector lancé sur une VM distante.</b> Il n'écoute que sur <code>localhost</code>, et c'est voulu : son proxy peut lancer des commandes. Depuis votre poste, ouvrez un tunnel SSH puis l'adresse affichée par Inspector (avec son jeton) : <code>ssh -L 6274:127.0.0.1:6274 -L 6275:127.0.0.1:6275 utilisateur@IP_DE_LA_VM</code> (écrivez <code>127.0.0.1</code> et non <code>localhost</code> : Inspector n'écoute qu'en IPv4). N'exposez pas Inspector sur le réseau.</div>
 <ol>
-<li>Transport : <b>Streamable HTTP</b> ; URL : <code>http://IP_NOEUD:30882/mcp</code> ; <b>Connect</b>.</li>
-<li>Onglet <b>Tools</b> → <b>List Tools</b> : 7 outils, avec leur description et leur schéma.</li>
+<li><b>Add Servers</b> (ajout manuel) : nom <code>k8s-incidents</code>, transport <b>Streamable HTTP</b>, URL <code>http://IP_NOEUD:30882/mcp</code>. Activez l'interrupteur de la carte : <b>Connected</b>. (Inspector 1.x : choisir le transport, saisir l'URL, <b>Connect</b>.) Les trois cartes d'exemple fournies avec Inspector peuvent être ignorées.</li>
+<li>Panneau <b>Messages</b> à droite : <code>initialize</code>, <code>notifications/initialized</code>, puis <code>tools/list</code>, <code>resources/list</code>, <code>prompts/list</code>, <code>resources/templates/list</code>. Le client <b>découvre</b> ce que le serveur sait faire : rien n'est codé d'avance côté client.</li>
+<li>Onglet <b>Tools</b> : 7 outils, badge <b>READ-ONLY</b> (annotation <code>readOnlyHint</code>), description et schéma de chacun. <code>lister_pods_en_erreur</code> avec <code>namespace = demo</code>, puis <b>Execute Tool</b> : la requête <code>tools/call</code> apparaît dans Messages.</li>
 <li>Recréez une panne du TP1 (<code>kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas</code>), puis appelez <code>lister_pods_en_erreur</code>, <code>decrire_pod</code> et <code>historique_deployment</code>.</li>
 <li>Onglet <b>Resources</b> : lisez <code>k8s://demo/deployments</code>. Onglet <b>Prompts</b> : affichez <code>diagnostiquer_incident</code>.</li>
 </ol>
@@ -98,18 +119,25 @@ npx @modelcontextprotocol/inspector</code></pre></div>
 <tr><td><b>Garde-fou de boucle</b></td><td><code>recursion_limit</code> : nombre maximal d'étapes, contre un modèle qui tourne en rond</td></tr>
 <tr><td><b>Lecture seule</b></td><td><code>outils_lecture()</code> ne donne au modèle que les outils marqués <code>readOnlyHint</code></td></tr>
 </table>
-<label class="etape"><input type="checkbox"><span>Lancer une enquête sur la panne en cours</span></label>
-<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && . .venv/bin/activate      # le venv créé à l'étape des tests
+<label class="etape"><input type="checkbox"><span>Se placer dans tp2-mcp, venv activé</span></label>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && . .venv/bin/activate      # le venv créé en partie 1
 cd tp2-mcp                                         # « agent » désigne ici tp2-mcp/agent, pas le dossier agent/ du TP1
-export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b
-# provoquer la panne du TP1 : une image qui n'existe pas
-kubectl apply -f ../manifests/scenarios/00-namespace-demo.yaml -f ../manifests/scenarios/01-web.yaml
+export IP_NOEUD=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Déployer l'application web et provoquer la panne</span></label>
+<p><code>01-web.yaml</code> déploie une application <b>saine</b> (nginx 1.27, deux réplicas) ; on la casse comme au TP1, avec une image qui n'existe pas. Les deux anciens pods restent en service : c'est le nouveau qui échoue.</p>
+<div class="bloc"><pre><code>kubectl apply -f ../manifests/scenarios/00-namespace-demo.yaml -f ../manifests/scenarios/01-web.yaml
+kubectl -n demo rollout status deploy/web          # application saine d'abord
 kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas
 sleep 30
-POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
+kubectl -n demo get pods -l app=web                # un pod en ErrImagePull / ImagePullBackOff (phase Pending)</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Lancer une enquête sur la panne en cours</span></label>
+<div class="bloc"><pre><code>POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
 echo "pod : $POD"                                  # doit afficher web-xxxx ; vide = attendre encore un peu
 python -m agent.enqueteur --namespace demo --pod $POD</code></pre></div>
-<p>Le journal montre chaque décision du modèle (<code>→ outil(arguments)</code>) et chaque résultat (<code>←</code>), puis la conclusion en JSON : cause, preuves, action, commande manuelle.</p>
+<p>Le journal montre chaque décision du modèle (<code>→ outil(arguments)</code>) et chaque résultat (<code>←</code>), puis la conclusion en JSON : cause, preuves, action, commande manuelle. Les outils viennent du serveur (découverte <code>tools/list</code>, filtrée sur <code>readOnlyHint</code>) ; c'est le <b>modèle</b> qui choisit lesquels appeler et dans quel ordre, à partir du prompt système, de la consigne, des descriptions des outils et des résultats déjà obtenus. LangGraph ne fait qu'exécuter la boucle. Sans Prometheus du TP1, <code>alertes_actives</code> et <code>requete_prometheus</code> répondent « Name or service not known » : l'agent reçoit l'erreur comme un résultat et conclut avec les autres preuves.</p>
+<div class="question"><b>Question.</b> L'agent propose <code>kubectl rollout undo deployment/web --to-revision=1</code>. Que manque-t-il, et qu'en conclure ?</div>
+<details class="reponse"><summary>Réponse</summary><p>L'option <code>-n demo</code> : telle quelle, la commande viserait le namespace par défaut et échouerait. La cause et les preuves sont justes, mais la commande proposée doit être relue par un humain avant d'être lancée. C'est pourquoi l'agent n'applique rien lui-même, et pourquoi la partie 5 passe par un outil d'écriture qui reprend le namespace du diagnostic et demande une confirmation.</p></details>
 <label class="etape"><input type="checkbox"><span>Trois enquêtes à comparer</span></label>
 <ol>
 <li>Sur un pod précis (ci-dessus). Combien d'appels d'outils ? Lesquels ?</li>
@@ -164,9 +192,16 @@ kubectl auth can-i patch deployments -n demo --as $SA   # yes (outils d'écritur
 <h2 id="s7"><span class="n">7</span>Dépannage et défis</h2>
 <table>
 <tr><th>Symptôme</th><th>Cause probable</th><th>Correction</th></tr>
+<tr><td><code>namespaces "agent-ia" not found</code> au déploiement</td><td>TP1 pas déployé sur ce cluster, ancienne version du manifeste</td><td><code>git pull</code> (le manifeste crée le namespace) ou <code>kubectl create namespace agent-ia</code>, puis réappliquer</td></tr>
+<tr><td>Rollout bloqué, pod en <code>ImagePullBackOff</code>, <b>401 Unauthorized</b></td><td>Projet Harbor privé, secret absent ou mal saisi (apostrophes typographiques, espace en trop)</td><td>Secret <code>harbor</code> à partir de <code>docker login</code>, <code>patch sa mcp-k8s</code>, <code>rollout restart</code> (partie 2)</td></tr>
+<tr><td>Le navigateur affiche <code>Not Acceptable: Client must accept text/event-stream</code></td><td>Normal : un navigateur n'est pas un client MCP</td><td>Tester avec le <code>curl</code> <code>initialize</code> ou MCP Inspector</td></tr>
+<tr><td><code>npx: command not found</code>, <code>node --version</code> en v18</td><td>Paquet nodejs de Debian (sans npx), dépôt NodeSource non ajouté</td><td>Retirer nodejs et npm, relancer le script NodeSource 22, vérifier <code>apt-cache policy nodejs</code></td></tr>
+<tr><td>Tunnel SSH : <code>channel open failed: Connection refused</code></td><td>Inspector 2.x écoute sur 127.0.0.1, ports 6274 et 6275</td><td><code>ssh -L 6274:127.0.0.1:6274 -L 6275:127.0.0.1:6275 …</code></td></tr>
+<tr><td><code>python: command not found</code> ou <code>No module named agent.enqueteur</code></td><td>Venv non activé, ou commande lancée depuis la racine du dépôt (le dossier <code>agent/</code> du TP1)</td><td><code>. ~/tp-agent-ia-k8s/.venv/bin/activate</code>, puis <code>cd tp2-mcp</code></td></tr>
+<tr><td><code>--pod: expected one argument</code></td><td><code>$POD</code> vide : <code>web</code> pas déployé ou pas encore cassé</td><td>Étape « Déployer l'application web et provoquer la panne », attendre 30 s</td></tr>
 <tr><td>Inspector ou l'agent reçoit <b>421 Misdirected Request</b></td><td>L'adresse utilisée n'est pas dans <code>MCP_HOTES_AUTORISES</code></td><td>Ajouter <code>IP:port</code> dans la ConfigMap <code>mcp-k8s</code>, puis redémarrer le Deployment</td></tr>
 <tr><td>Outils absents ou erreur 403 dans un outil</td><td>RBAC du ServiceAccount <code>mcp-k8s</code></td><td>Commandes <code>kubectl auth can-i</code> de l'étape 6</td></tr>
-<tr><td><code>requete_prometheus</code> ou <code>alertes_actives</code> en erreur</td><td>Nom des Services de monitoring différent</td><td><code>kubectl -n monitoring get svc</code>, puis corriger la ConfigMap</td></tr>
+<tr><td><code>requete_prometheus</code> ou <code>alertes_actives</code> : « Name or service not known »</td><td>Prometheus et Alertmanager du TP1 absents, ou nom des Services différent</td><td><code>kubectl -n monitoring get svc</code>, puis corriger la ConfigMap</td></tr>
 <tr><td>L'agent n'appelle aucun outil et répond tout de suite</td><td>Modèle qui gère mal l'appel d'outils</td><td>Utiliser un modèle 7B ou plus récent (<code>qwen2.5:7b</code>, <code>llama3.1:8b</code>)</td></tr>
 <tr><td>« Recursion limit reached »</td><td>Le modèle boucle sur les mêmes outils</td><td>Préciser la question, ou augmenter <code>--max-etapes</code> avec prudence</td></tr>
 </table>
