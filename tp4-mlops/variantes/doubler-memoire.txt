@@ -1,0 +1,3 @@
+Pour augmenter_memoire : propose au moins le double de la limite actuelle,
+arrondi au multiple de 64Mi supérieur, sans dépasser 1Gi.
+Cite la limite actuelle et la valeur proposée dans l'explication.

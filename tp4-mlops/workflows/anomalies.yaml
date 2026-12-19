@@ -1,0 +1,63 @@
+# TP4 — entraîner le détecteur d'anomalies sur les métriques Prometheus, l'enregistrer dans MLflow,
+# puis faire recharger le service. Exécuté chaque nuit par le CronWorkflow ci-dessous.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: anomalies
+  namespace: mlops
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: principal
+  ttlStrategy:
+    secondsAfterCompletion: 86400
+  arguments:
+    parameters:
+      - {name: namespace, value: demo}
+      - {name: heures, value: "6"}
+      - {name: contamination, value: "0.05"}
+      - {name: image, value: IMAGE_MLOPS}
+  templates:
+    - name: principal
+      dag:
+        tasks:
+          - name: entrainer
+            template: entrainer
+          - name: recharger
+            template: recharger
+            depends: entrainer.Succeeded
+
+    - name: entrainer
+      container:
+        image: "{{workflow.parameters.image}}"
+        command: [python, -m, mlops.anomalies]
+        args:
+          - --namespace={{workflow.parameters.namespace}}
+          - --heures={{workflow.parameters.heures}}
+          - --contamination={{workflow.parameters.contamination}}
+        envFrom:
+          - configMapRef: {name: mlops-config}
+        env:
+          - {name: BASE_SQLITE, value: /tmp/inutile.db}
+        resources:
+          requests: {cpu: 200m, memory: 512Mi}
+          limits: {memory: 1Gi}
+
+    - name: recharger
+      container:
+        image: curlimages/curl:8.11.1
+        command: [curl, -fsS, -X, POST, "http://anomalies.agent-ia.svc:8080/recharger"]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: anomalies-nuit
+  namespace: mlops
+spec:
+  schedules: ["30 2 * * *"]            # chaque nuit à 2 h 30
+  timezone: Europe/Paris
+  concurrencyPolicy: Replace
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  workflowSpec:
+    workflowTemplateRef:
+      name: anomalies

@@ -1,4 +1,16 @@
-# TP — Agent IA d'incidents Kubernetes
+# Formation IA agentique pour le DevOps (4 jours)
+
+| Jour | Énoncé | Dossier |
+|---|---|---|
+| 1 | `index.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
+| 2 | `tp2.html` — TP2 serveur MCP et agent LangGraph | `tp2-mcp/` |
+| 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
+| 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
+| — | `formation.html` — programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow) |
+
+Régénérer les énoncés : `python3 tp/build.py && python3 tp/build_tps.py`.
+
+# TP1 — Agent IA d'incidents Kubernetes
 
 Chaque candidat monte sur son propre cluster une chaîne complète :
 

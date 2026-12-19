@@ -1,0 +1,12 @@
+# Valeurs Helm d'Argo Workflows pour le TP4.
+#   helm upgrade --install argo-workflows argo/argo-workflows -n argo --create-namespace -f argo-values.yaml
+controller:
+  workflowNamespaces: [mlops]          # le contrôleur exécute les workflows du namespace mlops
+workflow:
+  serviceAccount:
+    create: true                       # compte « argo-workflow » + droits de l'exécuteur dans mlops
+    name: argo-workflow
+server:
+  authModes: [server]                  # lab : pas de connexion à l'interface (en production : sso)
+  serviceType: NodePort
+  serviceNodePort: 30746

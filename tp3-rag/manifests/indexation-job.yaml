@@ -1,0 +1,26 @@
+# TP3 (étape 3.4, variante dans le cluster) — indexer les runbooks avec un Job, sans port-forward.
+# Les runbooks sont fournis par la ConfigMap « runbooks » (kubectl create configmap --from-file).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: indexer-runbooks
+  namespace: agent-ia
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: indexer
+          image: IMAGE_MCP                  # la même image que le serveur MCP : elle contient le module rag
+          command: ["python", "-m", "rag.indexer", "/runbooks"]
+          env:
+            - name: RAG_DSN
+              valueFrom: {secretKeyRef: {name: rag-dsn, key: RAG_DSN}}
+            - {name: OLLAMA_URL, value: "http://172.16.3.60:11434"}
+          volumeMounts:
+            - {name: runbooks, mountPath: /runbooks}
+      volumes:
+        - name: runbooks
+          configMap: {name: runbooks}

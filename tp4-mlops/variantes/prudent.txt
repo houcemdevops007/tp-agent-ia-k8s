@@ -1,0 +1,3 @@
+Si les faits ne montrent ni nouvelle version récente, ni OOMKilled, ni blocage temporaire,
+choisis l'action « aucune » et donne la commande manuelle : une action inutile coûte plus cher qu'une attente.
+Si des runbooks_pertinents sont fournis, suis leur section « Correction ».

@@ -1,0 +1,38 @@
+# TP4 — namespace des pipelines, configuration commune et droit de promouvoir une configuration de l'agent.
+# Remplacer CANDIDAT et IP_VM_OUTILS (sed, étape 4.2).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlops
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mlops-config
+  namespace: mlops
+data:
+  CANDIDAT: CANDIDAT
+  MLFLOW_TRACKING_URI: http://IP_VM_OUTILS:5000
+  OLLAMA_URL: http://172.16.3.60:11434
+  PROMETHEUS_URL: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090
+  MLFLOW_DISABLE_TELEMETRY: "true"
+---
+# L'étape « choisir » modifie la ConfigurationAgent du TP1 : seulement celle-là, seulement en patch.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: promouvoir-configuration
+  namespace: agent-ia
+rules:
+  - apiGroups: [agent-ia.efi-academy.com]
+    resources: [configurationagents]
+    resourceNames: [agent]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: promouvoir-configuration
+  namespace: agent-ia
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: promouvoir-configuration}
+subjects: [{kind: ServiceAccount, name: argo-workflow, namespace: mlops}]

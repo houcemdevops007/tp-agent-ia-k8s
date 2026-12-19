@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP4 — MLOps avec Argo Workflows et MLflow</title>
+<style>
+:root{--fond:#f6f7f4;--papier:#fff;--encre:#1d2521;--doux:#5b6660;--trait:#dfe3dc;--vert:#0b6e4f;--vert-clair:#e3f1ea;--rouge:#b42318;--rouge-clair:#fdecea;--ambre:#9a6700;--ambre-clair:#fff4d6;--code:#16201b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.6 "Source Sans 3","Segoe UI",system-ui,sans-serif}
+header.tete{background:var(--code);color:#e8efe9;padding:48px 24px 40px}
+.tete .cadre,.page{max-width:900px;margin:0 auto}
+.tete small{color:#8fd3b3;font-weight:600;letter-spacing:.02em}
+.tete h1{font-size:2.3rem;line-height:1.15;margin:.3em 0 .4em}
+.tete p{max-width:68ch;color:#c4d0c8;margin:0}
+.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#c4d0c8;font-size:.95rem}
+.meta b{color:#fff}
+nav.sommaire{position:sticky;top:0;z-index:5;background:var(--papier);border-bottom:1px solid var(--trait)}
+nav.sommaire .page{display:flex;gap:4px;overflow-x:auto;padding:8px 24px;align-items:center}
+nav.sommaire a{white-space:nowrap;color:var(--doux);text-decoration:none;padding:4px 10px;border-radius:4px;font-size:.92rem}
+nav.sommaire a:hover,nav.sommaire a:focus-visible{background:var(--vert-clair);color:var(--vert)}
+.avancement{margin-left:auto;font-size:.85rem;color:var(--doux);white-space:nowrap;padding-left:12px}
+.page{padding:8px 24px 80px}
+h2,h3{scroll-margin-top:56px}
+h2{font-size:1.6rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--encre);display:flex;gap:.5em;align-items:baseline}
+h2 .n{font-variant-numeric:tabular-nums;color:var(--vert)}
+h3{font-size:1.15rem;margin:1.8em 0 .4em}
+p,li{max-width:74ch}
+code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:#eceee8;padding:.1em .35em;border-radius:3px}
+.bloc{position:relative;margin:12px 0 18px}
+pre{margin:0;background:var(--code);color:#dbe7df;padding:16px 18px;border-radius:6px;overflow-x:auto;font:13.5px/1.55 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.copier{position:absolute;top:8px;right:8px;background:#2c3a33;color:#dbe7df;border:0;border-radius:4px;padding:4px 10px;font-size:.8rem;cursor:pointer}
+.copier:hover,.copier:focus-visible{background:var(--vert);outline:none}
+.etape{display:flex;gap:10px;align-items:flex-start;margin:22px 0 4px;font-weight:600}
+.etape input{width:18px;height:18px;margin-top:4px;accent-color:var(--vert);flex:none}
+.etape.fait span{color:var(--doux);text-decoration:line-through}
+.note,.attention,.question{border-left:4px solid var(--vert);background:var(--vert-clair);padding:12px 16px;margin:16px 0;border-radius:0 4px 4px 0}
+.attention{border-color:var(--ambre);background:var(--ambre-clair)}
+.question{border-color:var(--encre);background:var(--papier)}
+details.reponse{margin:-8px 0 16px;padding:0 16px 8px;background:var(--papier);border-left:4px solid var(--encre)}
+details.reponse summary{cursor:pointer;color:var(--vert);font-weight:600}
+table{border-collapse:collapse;width:100%;margin:14px 0;background:var(--papier);font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--trait)}
+th{background:#eef0eb}
+.schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
+.schema pre{background:none;color:var(--encre);padding:0}
+figure.schema{margin:16px 0;padding:8px}
+figure.schema img{display:block;width:100%;height:auto}
+details.fichier{margin:10px 0 18px;border:1px solid var(--trait);border-radius:6px;background:var(--papier)}
+details.fichier summary{cursor:pointer;padding:12px 16px;font-weight:600;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+details.fichier summary span{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-weight:400;color:var(--doux)}
+details.fichier[open] summary{border-bottom:1px solid var(--trait)}
+details.fichier .contenu{padding:4px 16px 16px}
+.role{background:var(--vert-clair);padding:10px 14px;border-radius:4px}
+.morceau{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--trait)}
+.morceau:first-of-type{border-top:0}
+.lignes{font-size:.82rem;color:var(--doux);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.morceau .bloc{margin:0 0 10px}
+.explication p:first-child{margin-top:0}
+.explication pre{background:#eef0eb;color:var(--encre);padding:10px 12px;font-size:12.5px}
+.rappels{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:4px 16px 8px;margin:16px 0}
+.rappels h4{margin:12px 0 0;font-size:1rem}
+.signature{margin-top:60px;padding-top:16px;border-top:1px solid var(--trait);color:var(--doux);font-size:.92rem}
+:focus-visible{outline:2px solid var(--vert);outline-offset:2px}
+@media (max-width:600px){.tete h1{font-size:1.7rem}h2{font-size:1.35rem}}
+@media print{nav.sommaire,.copier{display:none}details.fichier{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="tete"><div class="cadre">
+<small>Formation IA agentique · Jour 4</small>
+<h1>TP4 — Industrialiser : pipelines MLOps avec Argo Workflows et MLflow</h1>
+<p>Changer de modèle ou de prompt, c'est changer le comportement de l'agent : ça se teste, se mesure, se trace et se déploie comme du code. On construit deux pipelines Argo Workflows. Le premier évalue plusieurs configurations de l'agent et promeut la meilleure. Le second entraîne un modèle classique de détection d'anomalies, le versionne dans MLflow et le sert à l'agent.</p>
+<div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP1 partie 9, TP3</b></span><span>Outils <b>Argo Workflows · MLflow · scikit-learn · Helm</b></span></div>
+</div></header>
+
+<nav class="sommaire" aria-label="Sommaire"><div class="page">
+<a href="formation.html">↖ Formation</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · Préparer</a><a href="#s3">3 · LLMOps</a><a href="#s4">4 · Anomalies</a><a href="#s5">5 · Outil MCP</a><a href="#s6">6 · Kubeflow</a><a href="#s7">7 · Défis</a>
+<span class="avancement" id="avancement">0 étape faite</span>
+</div></nav>
+
+<main class="page">
+
+<h2 id="s0"><span class="n">0</span>MLOps et LLMOps</h2>
+<p>Le <b>MLOps</b> applique au machine learning les pratiques du DevOps : pipelines automatisés, versions, tests, déploiement contrôlé, surveillance. Le <b>LLMOps</b> en est la déclinaison pour les modèles de langage : on n'entraîne pas le modèle, mais on fait évoluer le prompt, le choix du modèle, le RAG… et chaque changement doit être mesuré.</p>
+<div class="schema"><pre>  PIPELINE 1 — LLMOps (évaluation-agent)                    PIPELINE 2 — ML classique (anomalies)
+  variantes de prompt × modèles                              Prometheus (6 h de métriques)
+        │ generer-matrice                                          │ entrainer : Isolation Forest
+        ▼                                                          ▼
+  evaluer ×N en parallèle ── jeu de test du TP3 ──► MLflow    MLflow : run + modèle enregistré (version N)
+        │                                       (métriques)        │ alias « champion » → version N
+        ▼                                                          ▼
+  choisir : meilleure ≥ seuil et > champion ?                recharger le service anomalies
+        │ oui                                                      │
+        ▼                                                          ▼
+  ConfigurationAgent (TP1) ──► opérateur ──► agent         outil MCP detecter_anomalies (TP2)</pre></div>
+<table>
+<tr><th>Outil</th><th>Rôle</th></tr>
+<tr><td><b>Argo Workflows</b></td><td>Moteur de pipelines natif Kubernetes : chaque étape est un pod ; les étapes s'enchaînent en séquence, en parallèle (fan-out) ou en graphe (DAG)</td></tr>
+<tr><td><b>MLflow Tracking</b></td><td>Journal des expériences : paramètres, métriques, fichiers de chaque exécution, comparables dans l'interface</td></tr>
+<tr><td><b>MLflow Model Registry</b></td><td>Registre des modèles versionnés ; un <b>alias</b> (« champion ») désigne la version à servir</td></tr>
+</table>
+
+<h2 id="s1"><span class="n">1</span>Installer Argo Workflows</h2>
+<label class="etape"><input type="checkbox"><span>Installer le chart Helm</span></label>
+<div class="bloc"><pre><code>kubectl create namespace mlops
+helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
+helm upgrade --install argo-workflows argo/argo-workflows -n argo --create-namespace \
+  -f tp4-mlops/manifests/argo-values.yaml
+kubectl -n argo rollout status deploy/argo-workflows-workflow-controller
+kubectl -n argo rollout status deploy/argo-workflows-server
+echo "Interface Argo : http://$IP_NOEUD:30746"</code></pre></div>
+<p>Les valeurs (<code>argo-values.yaml</code>) disent au contrôleur d'exécuter les workflows du namespace <code>mlops</code>, créent le ServiceAccount <code>argo-workflow</code> avec les droits de l'exécuteur, et ouvrent l'interface sans connexion (lab uniquement).</p>
+<label class="etape"><input type="checkbox"><span>Installer la CLI argo et lancer un premier workflow</span></label>
+<div class="bloc"><pre><code>curl -sLO https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/argo-linux-amd64.gz
+gunzip argo-linux-amd64.gz && chmod +x argo-linux-amd64 && sudo mv argo-linux-amd64 /usr/local/bin/argo
+argo version
+argo submit -n mlops --serviceaccount argo-workflow --watch \
+  https://raw.githubusercontent.com/argoproj/argo-workflows/main/examples/hello-world.yaml</code></pre></div>
+
+<h2 id="s2"><span class="n">2</span>Préparer le namespace des pipelines</h2>
+<label class="etape"><input type="checkbox"><span>Configuration, droit de promotion et secrets</span></label>
+<div class="bloc"><pre><code>export IP_VM_OUTILS=172.16.x.x        # adresse de la VM MLflow / Langfuse (fiche du formateur)
+sed -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" tp4-mlops/manifests/00-mlops.yaml | kubectl apply -f -
+# le secret du RAG (TP3) et les clés Langfuse, copiés dans mlops
+kubectl -n agent-ia get secret rag-dsn -o yaml | sed 's/namespace: agent-ia/namespace: mlops/' \
+  | grep -v '^\s*\(uid\|resourceVersion\|creationTimestamp\):' | kubectl apply -f -
+kubectl -n mlops create secret generic langfuse --from-literal=LANGFUSE_HOST=$LANGFUSE_HOST \
+  --from-literal=LANGFUSE_PUBLIC_KEY=$LANGFUSE_PUBLIC_KEY --from-literal=LANGFUSE_SECRET_KEY=$LANGFUSE_SECRET_KEY</code></pre></div>
+<p>Le <code>RAG_DSN</code> pointe sur <code>pgvector.agent-ia.svc</code> : il reste valable depuis <code>mlops</code>.</p>
+<label class="etape"><input type="checkbox"><span>Les variantes de prompt</span></label>
+<p>Une variante est un fichier de consignes ajoutées au prompt (comme dans la console du TP1). Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>tp4-mlops/variantes/</code>.</p>
+<div class="bloc"><pre><code>kubectl -n mlops create configmap variantes-prompt --from-file=tp4-mlops/variantes/ \
+  --dry-run=client -o yaml | kubectl apply -f -</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Construire l'image et installer les WorkflowTemplates</span></label>
+<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:1.0
+docker build -f tp4-mlops/Dockerfile -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS
+for f in tp4-mlops/workflows/*.yaml; do sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" $f | kubectl apply -f -; done
+argo template list -n mlops                   # evaluation-agent, anomalies
+argo cron list -n mlops                       # anomalies-nuit</code></pre></div>
+
+<h2 id="s3"><span class="n">3</span>Pipeline LLMOps : évaluer et promouvoir</h2>
+<label class="etape"><input type="checkbox"><span>Lire le WorkflowTemplate</span></label>
+<p>Dans <code>workflows/evaluation-agent.yaml</code>, repérez :</p>
+<table>
+<tr><th>Élément</th><th>Rôle</th></tr>
+<tr><td><code>generer-matrice</code> (template <code>script</code>)</td><td>Calcule le produit modèles × variantes et l'imprime en JSON ; sa sortie devient <code>steps.matrice.outputs.result</code></td></tr>
+<tr><td><code>withParam</code></td><td>Lance une étape <code>evaluer</code> par élément de la liste, en parallèle (fan-out)</td></tr>
+<tr><td><code>parallelism: 2</code></td><td>Pas plus de deux évaluations à la fois : Ollama est partagé par toute la classe</td></tr>
+<tr><td><code>retryStrategy</code></td><td>Une évaluation qui échoue (Ollama saturé) est relancée une fois</td></tr>
+<tr><td><code>outputs.parameters</code></td><td>Le résultat de chaque étape est lisible dans l'interface et réutilisable par une étape suivante</td></tr>
+<tr><td><code>choisir</code></td><td>Classe les runs MLflow du workflow, compare au champion, promeut si demandé</td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>Premier lancement, sans promotion</span></label>
+<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent --watch
+# ou avec deux modèles :
+argo submit -n mlops --from workflowtemplate/evaluation-agent -p modeles='["qwen2.5:7b","llama3.1:8b"]' --watch</code></pre></div>
+<p>Suivez le graphe dans l'interface Argo (<code>:30746</code>) : la matrice, les évaluations en parallèle, puis le choix. Lisez les journaux de l'étape <code>choisir</code> : le classement et la décision.</p>
+<label class="etape"><input type="checkbox"><span>Comparer dans MLflow</span></label>
+<ol>
+<li>MLflow (<code>http://IP_VM_OUTILS:5000</code>) → expérience <code>tp4-&lt;candidat&gt;</code>.</li>
+<li>Sélectionnez les runs du workflow → <b>Compare</b> : paramètres (modèle, variante) face aux métriques (<code>taux_action_correcte</code>, <code>duree_moyenne_s</code>, une métrique <code>cas_*</code> par panne).</li>
+<li>Ouvrez un run : <code>consignes.txt</code> et <code>resultat.json</code> (détail par panne) sont dans les artefacts.</li>
+</ol>
+<div class="question"><b>Question.</b> La variante <code>prudent</code> améliore les pannes « aucune » mais fait échouer l'OOM. Comment le voyez-vous dans MLflow, et que faire ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Avec les métriques <code>cas_*</code> : <code>cas_config</code> passe à 1 et <code>cas_oom</code> à 0. Le taux global peut rester stable et masquer cette régression ; c'est pourquoi on garde une métrique par cas. On crée alors une variante qui combine les deux consignes, et on relance le pipeline : c'est la boucle d'amélioration, mesurée à chaque tour.</p></details>
+<label class="etape"><input type="checkbox"><span>Lancer avec promotion</span></label>
+<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=true -p seuil=0.8 --watch
+kubectl -n agent-ia get confagent agent -o jsonpath='{.spec.modele} | {.spec.consignes}'; echo</code></pre></div>
+<p>Si la meilleure configuration atteint le seuil et bat le champion précédent, l'étape <code>choisir</code> modifie la <code>ConfigurationAgent</code> du TP1. L'opérateur met à jour la ConfigMap et l'agent l'utilise au prochain incident. La console du TP1 (page « Agent et prompt ») affiche la nouvelle configuration. Dans MLflow, le run promu porte le tag <code>champion = oui</code>.</p>
+<div class="question"><b>Question.</b> Relancez le même pipeline avec promotion. Pourquoi rien ne change ? Et pourquoi un seuil en plus de la comparaison au champion ?</div>
+<details class="reponse"><summary>Réponse</summary><p>La meilleure configuration ne bat pas strictement le champion, qui a le même score : on ne déploie pas un changement sans bénéfice mesuré. Le seuil garantit un niveau minimal absolu : au premier lancement il n'y a pas de champion, et sans seuil, une configuration à 40 % serait promue. C'est l'équivalent d'une porte de qualité dans une CI : tests verts et non-régression.</p></details>
+<div class="note"><b>Variante GitOps.</b> Plutôt que de modifier la ressource directement, l'étape <code>choisir</code> pourrait ouvrir une merge request qui change <code>06-configuration-agent.yaml</code> dans Git ; Argo CD appliquerait après revue. On garde ainsi la trace et la validation humaine de chaque promotion.</div>
+
+<h2 id="s4"><span class="n">4</span>Pipeline ML classique : détecter les pods anormaux</h2>
+<p>Un modèle de langage n'est pas toujours le bon outil. Pour repérer des pods au comportement inhabituel, un petit modèle statistique entraîné sur vos métriques est plus rapide, moins cher et plus fiable. <b>Isolation Forest</b> apprend sans étiquettes à quoi ressemble l'état habituel : un point qu'il suffit de quelques coupes aléatoires pour isoler est atypique.</p>
+<table>
+<tr><th>Caractéristique</th><th>Requête PromQL (par pod)</th></tr>
+<tr><td><code>memoire_ratio</code></td><td>mémoire utilisée / limite mémoire</td></tr>
+<tr><td><code>cpu_coeurs</code></td><td>CPU utilisé (cœurs, moyenne sur 5 min)</td></tr>
+<tr><td><code>redemarrages_30m</code></td><td>redémarrages sur les 30 dernières minutes</td></tr>
+</table>
+<p>Le même fichier <code>mlops/caracteristiques.py</code> sert à l'entraînement et au service : le modèle voit en production exactement ce qu'il a vu à l'entraînement.</p>
+<label class="etape"><input type="checkbox"><span>Déployer le service (il démarre sans modèle)</span></label>
+<div class="bloc"><pre><code>sed -e "s#IMAGE_MLOPS#$IMAGE_MLOPS#" -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" \
+  tp4-mlops/manifests/service-anomalies.yaml | kubectl apply -f -
+kubectl -n agent-ia rollout status deploy/anomalies
+kubectl -n agent-ia port-forward svc/anomalies 8090:8080 &amp;
+curl -s localhost:8090/sante; echo                         # version null : aucun champion
+curl -s "localhost:8090/score?namespace=demo"; echo        # 503 : lancer le workflow anomalies</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Entraîner, enregistrer, servir</span></label>
+<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/anomalies -p heures=6 --watch
+curl -s localhost:8090/sante; echo                         # version 1
+curl -s "localhost:8090/score?namespace=demo" | python3 -m json.tool</code></pre></div>
+<p>Dans MLflow : l'expérience <code>tp4-&lt;candidat&gt;-anomalies</code> contient le run (paramètres, métriques, <code>pods_atypiques.json</code>), et <b>Models</b> → <code>anomalies-&lt;candidat&gt;</code> montre la version 1 avec l'alias <code>champion</code>.</p>
+<div class="note"><b>Sécurité des modèles.</b> MLflow enregistre le modèle au format skops plutôt qu'avec pickle : un fichier pickle peut exécuter du code à son chargement. Seuls les types déclarés de confiance (<code>skops_trusted_types</code> dans <code>anomalies.py</code>) sont rechargés. Un modèle est un artefact exécutable : il se signe et se vérifie comme une image.</div>
+<label class="etape"><input type="checkbox"><span>Provoquer une anomalie</span></label>
+<div class="bloc"><pre><code>kubectl -n demo delete deploy traitement-lots --ignore-not-found
+kubectl apply -f manifests/scenarios/02-traitement-lots.yaml
+sleep 300
+curl -s "localhost:8090/score?namespace=demo" | python3 -m json.tool   # traitement-lots en tête, anomalie: true</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Le réentraînement planifié</span></label>
+<div class="bloc"><pre><code>argo cron list -n mlops
+argo submit -n mlops --from cronwf/anomalies-nuit --watch     # le déclencher tout de suite</code></pre></div>
+<p>Chaque nuit, une nouvelle version est entraînée sur les dernières heures, l'alias <code>champion</code> passe dessus et le service la recharge. Le registre garde toutes les versions : revenir en arrière consiste à remettre l'alias sur une version précédente.</p>
+<div class="question"><b>Question.</b> Le CronWorkflow promeut chaque nouvelle version sans la comparer à la précédente. Quel risque, et comment l'éviter ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Si la nuit a été anormale (une panne longue), le modèle apprend que cet état est normal et ne le signalera plus : c'est la dérive des données. Il faut une étape d'évaluation avant la promotion, comme pour le pipeline LLMOps : un jeu de situations connues (pannes passées) que la nouvelle version doit encore détecter. Sinon l'alias reste sur l'ancienne version. C'est le défi 2.</p></details>
+
+<h2 id="s5"><span class="n">5</span>Le modèle devient un outil de l'agent</h2>
+<label class="etape"><input type="checkbox"><span>Activer detecter_anomalies dans le serveur MCP</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia set env deploy/mcp-k8s ANOMALIES_URL=http://anomalies.agent-ia.svc:8080
+kubectl -n agent-ia rollout status deploy/mcp-k8s
+cd tp2-mcp && python -m agent.enqueteur --namespace demo</code></pre></div>
+<p>Sans indice, l'agent peut maintenant commencer par <code>detecter_anomalies</code> pour savoir où regarder, puis enquêter sur le pod le plus atypique avec les outils de lecture et les runbooks. Les quatre jours se rejoignent : alerte (TP1), outils MCP (TP2), connaissances de l'équipe (TP3), modèle entraîné et configuration promue par pipeline (TP4).</p>
+
+<h2 id="s6"><span class="n">6</span>Et Kubeflow ?</h2>
+<p><b>Kubeflow</b> est une plateforme ML complète sur Kubernetes : pipelines (Kubeflow Pipelines, qui s'appuie historiquement sur Argo Workflows), notebooks, réglage d'hyperparamètres (Katib), entraînement distribué, service de modèles (KServe). Elle répond aux besoins d'une équipe data science entière, au prix d'une installation lourde. On ne l'installe pas sur les clusters du TP ; le formateur peut en faire une démonstration.</p>
+<table>
+<tr><th>Besoin</th><th>Dans ce TP</th><th>Avec Kubeflow</th></tr>
+<tr><td>Pipelines</td><td>Argo Workflows (YAML)</td><td>Kubeflow Pipelines (SDK Python <code>kfp</code>, compilé en YAML)</td></tr>
+<tr><td>Suivi des expériences</td><td>MLflow</td><td>Métadonnées de Kubeflow Pipelines, ou MLflow</td></tr>
+<tr><td>Registre de modèles</td><td>MLflow Model Registry</td><td>Kubeflow Model Registry</td></tr>
+<tr><td>Service de modèles</td><td>Petit service FastAPI</td><td>KServe (mise à l'échelle, versions canari)</td></tr>
+<tr><td>Notebooks, Katib, entraînement distribué</td><td>—</td><td>Inclus</td></tr>
+</table>
+
+<h2 id="s7"><span class="n">7</span>Défis, dépannage, à rendre</h2>
+<ol>
+<li><b>Déclencher sur Git.</b> Avec Argo Events (ou un pipeline GitLab qui appelle <code>argo submit</code>), lancez <code>evaluation-agent</code> à chaque modification de <code>tp4-mlops/variantes/</code>.</li>
+<li><b>Porte de qualité pour les anomalies.</b> Ajoutez au workflow <code>anomalies</code> une étape qui vérifie que la nouvelle version détecte encore l'OOM (données enregistrées lors de l'incident) avant de déplacer l'alias.</li>
+<li><b>Réindexation automatique.</b> Ajoutez un WorkflowTemplate qui réindexe les runbooks (TP3) puis relance l'évaluation de la recherche, et enregistre hit@3 dans MLflow.</li>
+</ol>
+<table>
+<tr><th>Symptôme</th><th>Correction</th></tr>
+<tr><td>« workflowtaskresults.argoproj.io is forbidden »</td><td>Workflow lancé sans <code>serviceAccountName: argo-workflow</code>, ou hors du namespace <code>mlops</code></td></tr>
+<tr><td>Étape <code>evaluer</code> : « Invalid Host header » ou connexion refusée vers MLflow</td><td>VM outils injoignable depuis le cluster, ou adresse absente de <code>MLFLOW_SERVER_ALLOWED_HOSTS</code> (voir <code>vm-outils/README.md</code>)</td></tr>
+<tr><td>Étape <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
+<tr><td>« seulement N lignes : laisser tourner Prometheus plus longtemps »</td><td>Trop peu d'historique : réduire <code>-p heures=</code> n'aide pas ; attendre, ou garder les applications de <code>demo</code> en marche</td></tr>
+<tr><td>Service anomalies toujours en 503</td><td>L'étape <code>recharger</code> a échoué : <code>curl -X POST localhost:8090/recharger</code></td></tr>
+</table>
+<h3>À rendre</h3>
+<ul>
+<li>La capture du graphe d'un workflow <code>evaluation-agent</code> terminé et la comparaison des runs dans MLflow.</li>
+<li>La décision de l'étape <code>choisir</code> et la <code>ConfigurationAgent</code> après promotion.</li>
+<li>Le registre MLflow avec au moins deux versions du modèle d'anomalies, et le score du pod <code>traitement-lots</code>.</li>
+<li>Le journal d'une enquête de l'agent qui utilise <code>detecter_anomalies</code>.</li>
+</ul>
+<p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
+</main>
+
+<script>
+(function(){
+  var cases=[].slice.call(document.querySelectorAll('.etape input'));
+  var cle='tp-agent-ia-k8s-tp4.html';
+  var etat={};
+  try{etat=JSON.parse(localStorage.getItem(cle)||'{}')}catch(e){}
+  function maj(){
+    var n=0;cases.forEach(function(c){c.parentNode.classList.toggle('fait',c.checked);if(c.checked)n++});
+    document.getElementById('avancement').textContent=n+' / '+cases.length+' étapes faites';
+  }
+  cases.forEach(function(c,i){c.checked=!!etat[i];c.addEventListener('change',function(){etat[i]=c.checked;try{localStorage.setItem(cle,JSON.stringify(etat))}catch(e){}maj()})});
+  maj();
+  document.querySelectorAll('.bloc').forEach(function(b){
+    var bt=document.createElement('button');bt.className='copier';bt.type='button';bt.textContent='Copier';
+    bt.addEventListener('click',function(){
+      var t=b.querySelector('pre').innerText;
+      var fini=function(){bt.textContent='Copié';setTimeout(function(){bt.textContent='Copier'},1500)};
+      if(navigator.clipboard){navigator.clipboard.writeText(t).then(fini,fini)}else{fini()}
+    });
+    b.appendChild(bt);
+  });
+})();
+</script>
+</body>
+</html>

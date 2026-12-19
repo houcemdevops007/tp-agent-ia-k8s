@@ -1,0 +1,155 @@
+<header class="tete"><div class="cadre">
+<small>Formation IA agentique · Jour 3</small>
+<h1>TP3 — Donner à l'agent la mémoire de l'équipe (RAG) et mesurer ce qu'il vaut</h1>
+<p>Un modèle de langage connaît Kubernetes en général, mais pas les décisions de votre équipe : la règle « doubler la mémoire après un OOM », la leçon du dernier post-mortem. Le RAG lui fait lire les bons passages de vos runbooks avant de répondre. Ensuite, on arrête de juger l'agent à l'impression : un jeu de test et Langfuse mesurent chaque réponse.</p>
+<div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP2, VM outils (Langfuse)</b></span><span>Outils <b>pgvector · embeddings Ollama · recherche hybride · Langfuse</b></span></div>
+</div></header>
+
+<nav class="sommaire" aria-label="Sommaire"><div class="page">
+<a href="formation.html">↖ Formation</a><a href="#s0">0 · RAG</a><a href="#s1">1 · Concepts</a><a href="#s2">2 · pgvector</a><a href="#s3">3 · Indexer</a><a href="#s4">4 · Chercher</a><a href="#s5">5 · Outil MCP</a><a href="#s6">6 · Évaluer</a><a href="#s7">7 · Langfuse</a><a href="#s8">8 · Défis</a>
+<span class="avancement" id="avancement">0 étape faite</span>
+</div></nav>
+
+<main class="page">
+
+<h2 id="s0"><span class="n">0</span>Pourquoi le RAG</h2>
+<p><b>RAG</b> signifie <i>Retrieval-Augmented Generation</i> : on <b>cherche</b> les passages pertinents dans une base documentaire, on les <b>ajoute</b> au contexte du modèle, puis le modèle <b>génère</b> sa réponse en s'appuyant dessus. Sans réentraîner le modèle, on lui donne des connaissances privées, à jour, et citables.</p>
+<div class="schema"><pre>  INDEXATION (une fois, puis à chaque modification)        INTERROGATION (à chaque incident)
+  runbooks/*.md ──► découpage ──► embeddings ──► pgvector   symptôme ──► embedding ─┐
+                    par section    (Ollama)       + index                            ├─► recherche hybride ──► 2 à 3 extraits
+                                                  plein texte    mots du symptôme ───┘        (RRF)                │
+                                                                                                                  ▼
+                                                                     modèle de langage ◄── faits + extraits ── prompt
+                                                                            │
+                                                                            ▼  diagnostic qui cite le runbook</pre></div>
+<p>Le dossier <code>tp3-rag/runbooks/</code> contient 8 runbooks (image introuvable, OOMKilled, configuration manquante, pod non planifiable, sondes, PVC, DNS) et 2 post-mortems. Certaines règles n'existent que là, par exemple « doubler au minimum la limite mémoire » : sans RAG, le modèle ne peut pas les connaître.</p>
+
+<h2 id="s1"><span class="n">1</span>Les notions</h2>
+<table>
+<tr><th>Notion</th><th>En une phrase</th><th>Dans le code</th></tr>
+<tr><td><b>Embedding</b></td><td>Un vecteur de 768 nombres qui représente le sens d'un texte : deux textes proches en sens ont des vecteurs proches, même sans mot commun</td><td><code>rag/embeddings.py</code>, modèle <code>nomic-embed-text</code> servi par Ollama</td></tr>
+<tr><td><b>Similarité cosinus</b></td><td>L'angle entre deux vecteurs : 1 = même direction, 0 = sans rapport</td><td>opérateur <code>&lt;=&gt;</code> de pgvector (distance = 1 − similarité)</td></tr>
+<tr><td><b>Découpage</b> (chunking)</td><td>On indexe des morceaux, pas des documents entiers : un morceau précis remonte mieux qu'un long document</td><td><code>rag/decoupage.py</code> : une section « ## » par morceau, 1 200 caractères au plus</td></tr>
+<tr><td><b>Index HNSW</b></td><td>Un graphe qui trouve les plus proches voisins sans comparer la question à chaque vecteur</td><td><code>rag/schema.sql</code></td></tr>
+<tr><td><b>Plein texte</b></td><td>Recherche par mots, avec racinisation française (« redémarrages » trouve « redémarrer »)</td><td>colonne <code>tsv</code>, <code>to_tsvector('french', …)</code></td></tr>
+<tr><td><b>Recherche hybride (RRF)</b></td><td>On fusionne les deux classements : chaque liste donne 1/(60 + rang) à chaque morceau, les scores s'additionnent</td><td><code>rag/recherche.py</code></td></tr>
+</table>
+<div class="question"><b>Question.</b> Pourquoi ne pas se contenter de la recherche par vecteurs, plus « intelligente » ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Les embeddings capturent le sens général, mais traitent mal les termes exacts : un code d'erreur (<code>137</code>), un nom de raison (<code>ImagePullBackOff</code>), un message (<code>manifest unknown</code>). Ce sont justement les indices les plus fiables d'un incident. La recherche par mots les trouve à coup sûr, mais rate les reformulations (« tué par manque de mémoire » contre « OOMKilled »). L'hybride combine les deux, et la partie 4 le mesure.</p></details>
+
+<h2 id="s2"><span class="n">2</span>Préparer la base vectorielle</h2>
+<label class="etape"><input type="checkbox"><span>Vérifier le modèle d'embedding sur Ollama</span></label>
+<div class="bloc"><pre><code>curl -s http://172.16.3.60:11434/api/tags | grep -o '"nomic-embed-text[^"]*"'
+# s'il manque, le formateur l'installe une fois sur la VM Ollama : ollama pull nomic-embed-text
+curl -s http://172.16.3.60:11434/api/embed -d '{"model":"nomic-embed-text","input":["test"]}' | head -c 120; echo</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Déployer PostgreSQL + pgvector</span></label>
+<div class="bloc"><pre><code>MDP=$(openssl rand -hex 16)
+kubectl -n agent-ia create secret generic pgvector --from-literal=mot-de-passe=$MDP
+kubectl -n agent-ia create secret generic rag-dsn \
+  --from-literal=RAG_DSN=postgresql://rag:$MDP@pgvector.agent-ia.svc:5432/rag
+kubectl apply -f tp3-rag/manifests/pgvector.yaml
+kubectl -n agent-ia rollout status statefulset/pgvector
+kubectl -n agent-ia exec pgvector-0 -- psql -U rag -c "CREATE EXTENSION IF NOT EXISTS vector; SELECT extversion FROM pg_extension WHERE extname='vector';"</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Ouvrir l'accès depuis votre poste</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia port-forward svc/pgvector 5432:5432 &amp;     # garder ce terminal ouvert
+export RAG_DSN=postgresql://rag:$MDP@localhost:5432/rag
+export OLLAMA_URL=http://172.16.3.60:11434
+cd tp3-rag && . ../.venv/bin/activate && pip install -r requirements.txt</code></pre></div>
+
+<h2 id="s3"><span class="n">3</span>Indexer les runbooks</h2>
+<label class="etape"><input type="checkbox"><span>Lire le découpage et le schéma</span></label>
+<p><code>decoupage.decouper()</code> produit un morceau par section <code>##</code>. Chaque morceau est vectorisé avec son titre et sa section (<code>texte_a_vectoriser</code>) : sans eux, une section « Correction » isolée ne dit pas de quelle panne elle parle. L'empreinte SHA-256 du contenu rend l'indexation <b>idempotente</b>.</p>
+<label class="etape"><input type="checkbox"><span>Indexer, puis réindexer</span></label>
+<div class="bloc"><pre><code>python -m rag.indexer runbooks/        # Bilan : 10 fichiers, ~50 morceaux, tous nouveaux
+python -m rag.indexer runbooks/        # Bilan : 0 nouveau, 0 supprimé
+kubectl -n agent-ia exec pgvector-0 -- psql -U rag -c "SELECT source, section, left(contenu, 60) FROM morceaux LIMIT 5;"</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Modifier un runbook et réindexer</span></label>
+<p>Ajoutez une phrase dans la section « Correction » de <code>rb-02-oomkilled.md</code>, puis relancez l'indexation : un seul morceau est revectorisé, et l'ancienne version est supprimée.</p>
+<div class="note"><b>Variante dans le cluster.</b> Un Job fait la même chose sans port-forward : <code>kubectl -n agent-ia create configmap runbooks --from-file=runbooks/</code>, puis <code>sed "s#IMAGE_MCP#$IMAGE_MCP#" manifests/indexation-job.yaml | kubectl apply -f -</code>. Au TP4, un workflow s'en chargera automatiquement.</div>
+
+<h2 id="s4"><span class="n">4</span>Chercher, et mesurer la recherche</h2>
+<label class="etape"><input type="checkbox"><span>Essayer quelques questions</span></label>
+<div class="bloc"><pre><code>python -m rag.recherche "le conteneur est tué avec le code 137"
+python -m rag.recherche "0/3 nodes are available Insufficient cpu"
+python -m rag.recherche "faut-il redémarrer quand l'image n'existe pas"</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Mesurer les trois modes sur le jeu de test</span></label>
+<p><code>evaluation/jeu_de_test.yaml</code> associe 10 questions au document qui doit sortir. On mesure :</p>
+<table>
+<tr><th>Métrique</th><th>Signification</th></tr>
+<tr><td>hit@1</td><td>part des questions dont le bon document arrive en premier</td></tr>
+<tr><td>hit@3</td><td>part des questions dont le bon document est dans les trois premiers (le RAG en envoie deux ou trois au modèle)</td></tr>
+<tr><td>MRR</td><td>moyenne de 1/rang du bon document : 1 = toujours premier</td></tr>
+</table>
+<div class="bloc"><pre><code>python -m evaluation.evaluer recherche</code></pre></div>
+<div class="question"><b>Question.</b> Notez le tableau obtenu. Quel mode gagne sur la question « 0/3 nodes are available Insufficient cpu », et lequel sur « de combien augmenter la limite mémoire après un OOM » ? Pourquoi ?</div>
+<details class="reponse"><summary>Réponse</summary><p>La première contient un message exact : la recherche par mots le trouve directement. La seconde est une reformulation sans le mot « OOMKilled » ni « 137 » : les vecteurs la rapprochent du bon runbook par le sens. L'hybride doit être au moins aussi bon que le meilleur des deux sur l'ensemble. Si ce n'est pas le cas sur votre tableau, c'est un résultat intéressant à discuter : les chiffres décident, pas l'intuition.</p></details>
+
+<h2 id="s5"><span class="n">5</span>Donner l'outil à l'agent, par MCP</h2>
+<p>Le serveur MCP du TP2 contient déjà l'outil <code>chercher_runbook</code>, activé seulement si <code>RAG_DSN</code> est défini. Il suffit de lui donner la variable.</p>
+<label class="etape"><input type="checkbox"><span>Activer l'outil</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia set env deploy/mcp-k8s --from=secret/rag-dsn
+kubectl -n agent-ia set env deploy/mcp-k8s MODELE_EMBEDDING=nomic-embed-text
+kubectl -n agent-ia rollout status deploy/mcp-k8s</code></pre></div>
+<p>Dans MCP Inspector, <b>List Tools</b> : <code>chercher_runbook</code> est apparu. Appelez-le avec « conteneur OOMKilled code 137 ».</p>
+<label class="etape"><input type="checkbox"><span>Rejouer l'incident mémoire avec l'agent enquêteur</span></label>
+<div class="bloc"><pre><code>kubectl -n demo delete deploy traitement-lots --ignore-not-found
+kubectl apply -f manifests/scenarios/02-traitement-lots.yaml       # depuis la racine du dépôt
+sleep 90
+cd ../tp2-mcp && python -m agent.enqueteur --namespace demo --pod $(kubectl -n demo get pods -l app=traitement-lots -o name | cut -d/ -f2)</code></pre></div>
+<p>Le journal doit montrer un appel à <code>chercher_runbook</code>, et la conclusion doit citer le runbook et proposer au moins 64Mi.</p>
+<div class="question"><b>Question.</b> Ici, c'est le modèle qui décide d'appeler <code>chercher_runbook</code>. À la partie 6, l'évaluation ajoute les extraits d'office aux faits. Quelle approche choisir, et quand ?</div>
+<details class="reponse"><summary>Réponse</summary><p>RAG « outil » (agentique) : le modèle cherche quand il en a besoin, peut reformuler et chercher plusieurs fois, mais peut aussi oublier de chercher. RAG « systématique » : la recherche a toujours lieu, avec une requête construite par le code ; c'est plus prévisible, mais une requête mal construite donne de mauvais extraits sans seconde chance. Pour un flux automatique comme l'email du TP1, le systématique est plus sûr ; pour une enquête ouverte, l'outil est plus souple.</p></details>
+
+<h2 id="s6"><span class="n">6</span>Évaluer l'agent : avec ou sans RAG ?</h2>
+<p>Le jeu de test contient 6 pannes figées, avec l'action qu'un bon SRE choisirait. Pour l'OOM, la bonne réponse exige au moins 64Mi (règle du runbook). <code>evaluer_diagnostics()</code> rejoue chaque panne avec le diagnostic du TP1, note l'action et vérifie les garde-fous.</p>
+<label class="etape"><input type="checkbox"><span>Préparer Langfuse (fiche reçue du formateur)</span></label>
+<div class="bloc"><pre><code>export CANDIDAT=prenom-nom
+export LANGFUSE_HOST=http://IP_VM_OUTILS:3000
+export LANGFUSE_PUBLIC_KEY=pk-lf-...   LANGFUSE_SECRET_KEY=sk-lf-...
+export OLLAMA_MODELE=qwen2.5:7b</code></pre></div>
+<p>Créez votre compte Langfuse (« Sign up ») : vous rejoignez automatiquement le projet « Formation agent IA ».</p>
+<label class="etape"><input type="checkbox"><span>Mesurer sans RAG, puis avec</span></label>
+<div class="bloc"><pre><code>cd ../tp3-rag
+python -m evaluation.evaluer diagnostic --sans-rag --sortie sans.json
+python -m evaluation.evaluer diagnostic --avec-rag --sortie avec.json</code></pre></div>
+<p>Chaque ligne affiche OK ou KO, l'action attendue et l'action obtenue. Comparez <code>taux_action_correcte</code> et <code>duree_moyenne_s</code> entre les deux essais.</p>
+<div class="question"><b>Question.</b> Le taux s'améliore-t-il avec le RAG ? Sur quelles pannes ? Le RAG peut-il faire baisser un résultat ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Il améliore surtout les cas où la bonne réponse dépend d'une règle de l'équipe (la mémoire à doubler) ou d'une nuance (« redémarrer ne corrige pas une image absente »). Il peut faire baisser un résultat si la recherche remonte un mauvais runbook : le modèle suit alors un conseil hors sujet. D'où l'intérêt de mesurer la recherche (partie 4) séparément de la génération. Le RAG coûte aussi du temps : plus de texte à lire pour le modèle.</p></details>
+
+<h2 id="s7"><span class="n">7</span>Observer l'agent avec Langfuse</h2>
+<label class="etape"><input type="checkbox"><span>Lire les traces de l'évaluation</span></label>
+<ol>
+<li>Langfuse → <b>Tracing</b>, filtre <b>User ID</b> = votre identifiant.</li>
+<li>Chaque cas est une trace <code>eval-&lt;panne&gt;</code>, étiquetée <code>avec-rag</code> ou <code>sans-rag</code>. Ouvrez-en une : entrée (alerte, faits, extraits de runbooks), sortie (diagnostic), durée.</li>
+<li>Onglet <b>Scores</b> : <code>action_correcte</code> vaut 1 ou 0, avec en commentaire l'action attendue et l'action obtenue.</li>
+<li>Regroupez par <b>Session</b> (un essai d'évaluation) pour comparer deux essais.</li>
+</ol>
+<label class="etape"><input type="checkbox"><span>Tracer l'agent enquêteur</span></label>
+<p>Avec les variables Langfuse définies, <code>enqueteur.py</code> ajoute un <code>CallbackHandler</code> LangChain : chaque appel au modèle et chaque appel d'outil devient une observation de la trace.</p>
+<div class="bloc"><pre><code>cd ../tp2-mcp && python -m agent.enqueteur --namespace demo</code></pre></div>
+<p>Dans Langfuse, la trace montre l'arbre de l'enquête : appels au modèle (avec le nombre de tokens), appels d'outils avec leurs arguments et leurs résultats. C'est l'équivalent, pour un agent, des traces distribuées pour un microservice.</p>
+<div class="question"><b>Question.</b> Un collègue dit : « l'agent s'est trompé hier sur la panne de paiement ». Sans Langfuse, que pouvez-vous lui répondre ? Avec ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Sans traces, presque rien : on ne sait ni ce que le modèle a reçu, ni quels outils il a appelés, ni ce qu'ils ont renvoyé. Avec la trace, on voit l'étape fautive : un outil a renvoyé une erreur, la recherche a remonté un mauvais runbook, ou le modèle a mal lu des faits corrects. Chaque cause a sa correction : RBAC, runbook ou découpage, prompt ou modèle. La panne rejoint ensuite le jeu de test pour qu'elle ne revienne pas.</p></details>
+
+<h2 id="s8"><span class="n">8</span>Défis, dépannage, à rendre</h2>
+<ol>
+<li><b>Un incident devient un test.</b> Écrivez le post-mortem de l'incident « gourmand » du TP1 (partie 9), indexez-le, ajoutez la panne au jeu de test, relancez les deux évaluations.</li>
+<li><b>Taille des morceaux.</b> Évaluez la recherche avec <code>TAILLE_MAX_MORCEAU=400</code> puis 2000 (vider la table avant : <code>TRUNCATE morceaux</code>). Quelle valeur donne le meilleur hit@3 ?</li>
+<li><b>Seuil de pertinence.</b> Faites ignorer à <code>chercher_runbook</code> les résultats dont le score vecteur est inférieur à un seuil, pour qu'une question hors sujet renvoie « aucun runbook ».</li>
+</ol>
+<table>
+<tr><th>Symptôme</th><th>Correction</th></tr>
+<tr><td>« le modèle renvoie 1024 dimensions, la table en attend 768 »</td><td>Autre modèle d'embedding : régler <code>DIMENSIONS_EMBEDDING</code> et recréer la table</td></tr>
+<tr><td>Erreur 404 sur <code>/api/embed</code></td><td>Modèle d'embedding absent d'Ollama (partie 2)</td></tr>
+<tr><td>« permission denied to create extension vector »</td><td>Créer l'extension avec <code>kubectl exec … psql</code> (partie 2)</td></tr>
+<tr><td>Rien dans Langfuse</td><td>Variables <code>LANGFUSE_*</code> absentes du terminal, ou VM injoignable : <code>curl $LANGFUSE_HOST/api/public/health</code></td></tr>
+<tr><td><code>chercher_runbook</code> absent de la liste</td><td>Le Deployment <code>mcp-k8s</code> n'a pas <code>RAG_DSN</code> : <code>kubectl -n agent-ia get deploy mcp-k8s -o yaml | grep RAG</code></td></tr>
+</table>
+<h3>À rendre</h3>
+<ul>
+<li>Le tableau de la recherche (trois modes) et vos réponses de la partie 4.</li>
+<li>Les fichiers <code>sans.json</code> et <code>avec.json</code>, et une capture de deux traces Langfuse comparées.</li>
+<li>La trace Langfuse d'une enquête de l'agent avec un appel à <code>chercher_runbook</code>.</li>
+</ul>
+<p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
+</main>

@@ -1,0 +1,105 @@
+# Jeu de test de l'équipe : la « vérité terrain » qui permet de MESURER l'agent au lieu de l'impression.
+# On l'enrichit à chaque incident réel : la panne, ce qu'il fallait faire, le runbook qui s'applique.
+
+recherche:   # question d'un ingénieur → document qui doit sortir en premier
+  - {question: "le conteneur est tué avec le code 137, que faire ?", attendu: rb-02-oomkilled.md}
+  - {question: "manifest unknown en tirant l'image après le déploiement", attendu: rb-01-image-introuvable.md}
+  - {question: "variable d'environnement DB_HOST absente au démarrage", attendu: rb-03-configuration-manquante.md}
+  - {question: "0/3 nodes are available Insufficient cpu", attendu: rb-04-pod-non-planifiable.md}
+  - {question: "pod running mais 0/1 ready, le service renvoie 503", attendu: rb-05-readiness-probe.md}
+  - {question: "Liveness probe failed, le conteneur redémarre sans arrêt", attendu: rb-06-liveness-redemarrages.md}
+  - {question: "unbound immediate PersistentVolumeClaims", attendu: rb-07-pvc-pending.md}
+  - {question: "Temporary failure in name resolution dans plusieurs applications", attendu: rb-08-dns.md}
+  - {question: "de combien augmenter la limite mémoire après un OOM ?", attendu: rb-02-oomkilled.md}
+  - {question: "faut-il redémarrer les pods quand l'image n'existe pas ?", attendu: pm-2026-10-mise-a-jour-web.md}
+
+diagnostics:  # panne figée → action qu'un bon SRE choisirait
+  - id: image
+    titre: Image introuvable après une mise à jour
+    alerte: {nom: PodImageIntrouvable}
+    action_attendue: revenir_version_precedente
+    runbook_attendu: rb-01-image-introuvable.md
+    faits:
+      namespace: demo
+      pod: web-6c8d9-q7xkz
+      phase: Pending
+      deployment: web
+      conteneurs: [{nom: web, image: "nginx:9.99-nexiste-pas", pret: false, redemarrages: 0,
+                    en_attente: {raison: ImagePullBackOff, message: "Back-off pulling image nginx:9.99-nexiste-pas"}}]
+      limites: {web: {memory: 64Mi}}
+      evenements: ["Warning Failed: Failed to pull image nginx:9.99-nexiste-pas: manifest unknown"]
+      logs: ""
+  - id: oom
+    titre: Limite mémoire trop basse
+    alerte: {nom: PodOOMKilled}
+    action_attendue: augmenter_memoire
+    memoire_min_mi: 64          # la consigne de l'équipe : au moins le double de la limite actuelle
+    runbook_attendu: rb-02-oomkilled.md
+    faits:
+      namespace: demo
+      pod: traitement-lots-7f9c-2mvxp
+      phase: Running
+      deployment: traitement-lots
+      conteneurs: [{nom: stress, image: polinux/stress, pret: false, redemarrages: 5,
+                    en_attente: {raison: CrashLoopBackOff}, dernier_arret: {raison: OOMKilled, code_sortie: 137}}]
+      limites: {stress: {memory: 32Mi}}
+      evenements: ["Warning BackOff: Back-off restarting failed container stress"]
+      logs: "stress: info: [1] dispatching hogs: 0 cpu, 0 io, 1 vm, 0 hdd"
+  - id: config
+    titre: Variable de configuration absente
+    alerte: {nom: PodCrashLoop}
+    action_attendue: aucune
+    runbook_attendu: rb-03-configuration-manquante.md
+    faits:
+      namespace: demo
+      pod: api-commandes-5d4b-k2l9p
+      phase: Running
+      deployment: api-commandes
+      conteneurs: [{nom: api, image: "busybox:1.36", pret: false, redemarrages: 4,
+                    en_attente: {raison: CrashLoopBackOff}, dernier_arret: {raison: Error, code_sortie: 1}}]
+      limites: {api: {memory: 32Mi}}
+      evenements: ["Warning BackOff: Back-off restarting failed container api"]
+      logs: "Démarrage de api-commandes v2.3\nERREUR FATALE: la variable d'environnement DB_HOST est absente"
+  - id: planification
+    titre: Demande de CPU impossible
+    alerte: {nom: PodNonPlanifiable}
+    action_attendue: aucune
+    runbook_attendu: rb-04-pod-non-planifiable.md
+    faits:
+      namespace: demo
+      pod: gourmand-7b9d-x2c4f
+      phase: Pending
+      deployment: gourmand
+      conteneurs: []
+      limites: {nginx: {}}
+      evenements: ["Warning FailedScheduling: 0/3 nodes are available: 3 Insufficient cpu. preemption: 0/3 nodes are available"]
+      logs: ""
+  - id: readiness
+    titre: Sonde de disponibilité fausse après mise à jour
+    alerte: {nom: PodNonPret}
+    action_attendue: revenir_version_precedente
+    runbook_attendu: rb-05-readiness-probe.md
+    faits:
+      namespace: demo
+      pod: catalogue-84f6-zt8qp
+      phase: Running
+      deployment: catalogue
+      historique: "révision 4 (catalogue:2.1, sonde /healthz) déployée il y a 6 minutes ; révision 3 (catalogue:2.0) était prête"
+      conteneurs: [{nom: catalogue, image: "registry.lab/catalogue:2.1", pret: false, redemarrages: 0}]
+      limites: {catalogue: {memory: 256Mi}}
+      evenements: ["Warning Unhealthy: Readiness probe failed: HTTP probe failed with statuscode: 404"]
+      logs: "INFO serveur démarré sur :8080 ; routes : /api, /sante"
+  - id: pvc
+    titre: Volume persistant en attente
+    alerte: {nom: PodNonPlanifiable}
+    action_attendue: aucune
+    runbook_attendu: rb-07-pvc-pending.md
+    faits:
+      namespace: demo
+      pod: base-0
+      phase: Pending
+      deployment: null
+      conteneurs: []
+      limites: {}
+      evenements: ["Warning FailedScheduling: 0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims"]
+      logs: ""

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formation IA agentique pour le DevOps</title>
+<style>
+:root{--fond:#f6f7f4;--papier:#fff;--encre:#1d2521;--doux:#5b6660;--trait:#dfe3dc;--vert:#0b6e4f;--vert-clair:#e3f1ea;--rouge:#b42318;--rouge-clair:#fdecea;--ambre:#9a6700;--ambre-clair:#fff4d6;--code:#16201b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.6 "Source Sans 3","Segoe UI",system-ui,sans-serif}
+header.tete{background:var(--code);color:#e8efe9;padding:48px 24px 40px}
+.tete .cadre,.page{max-width:900px;margin:0 auto}
+.tete small{color:#8fd3b3;font-weight:600;letter-spacing:.02em}
+.tete h1{font-size:2.3rem;line-height:1.15;margin:.3em 0 .4em}
+.tete p{max-width:68ch;color:#c4d0c8;margin:0}
+.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#c4d0c8;font-size:.95rem}
+.meta b{color:#fff}
+nav.sommaire{position:sticky;top:0;z-index:5;background:var(--papier);border-bottom:1px solid var(--trait)}
+nav.sommaire .page{display:flex;gap:4px;overflow-x:auto;padding:8px 24px;align-items:center}
+nav.sommaire a{white-space:nowrap;color:var(--doux);text-decoration:none;padding:4px 10px;border-radius:4px;font-size:.92rem}
+nav.sommaire a:hover,nav.sommaire a:focus-visible{background:var(--vert-clair);color:var(--vert)}
+.avancement{margin-left:auto;font-size:.85rem;color:var(--doux);white-space:nowrap;padding-left:12px}
+.page{padding:8px 24px 80px}
+h2,h3{scroll-margin-top:56px}
+h2{font-size:1.6rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--encre);display:flex;gap:.5em;align-items:baseline}
+h2 .n{font-variant-numeric:tabular-nums;color:var(--vert)}
+h3{font-size:1.15rem;margin:1.8em 0 .4em}
+p,li{max-width:74ch}
+code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:#eceee8;padding:.1em .35em;border-radius:3px}
+.bloc{position:relative;margin:12px 0 18px}
+pre{margin:0;background:var(--code);color:#dbe7df;padding:16px 18px;border-radius:6px;overflow-x:auto;font:13.5px/1.55 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.copier{position:absolute;top:8px;right:8px;background:#2c3a33;color:#dbe7df;border:0;border-radius:4px;padding:4px 10px;font-size:.8rem;cursor:pointer}
+.copier:hover,.copier:focus-visible{background:var(--vert);outline:none}
+.etape{display:flex;gap:10px;align-items:flex-start;margin:22px 0 4px;font-weight:600}
+.etape input{width:18px;height:18px;margin-top:4px;accent-color:var(--vert);flex:none}
+.etape.fait span{color:var(--doux);text-decoration:line-through}
+.note,.attention,.question{border-left:4px solid var(--vert);background:var(--vert-clair);padding:12px 16px;margin:16px 0;border-radius:0 4px 4px 0}
+.attention{border-color:var(--ambre);background:var(--ambre-clair)}
+.question{border-color:var(--encre);background:var(--papier)}
+details.reponse{margin:-8px 0 16px;padding:0 16px 8px;background:var(--papier);border-left:4px solid var(--encre)}
+details.reponse summary{cursor:pointer;color:var(--vert);font-weight:600}
+table{border-collapse:collapse;width:100%;margin:14px 0;background:var(--papier);font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--trait)}
+th{background:#eef0eb}
+.schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
+.schema pre{background:none;color:var(--encre);padding:0}
+figure.schema{margin:16px 0;padding:8px}
+figure.schema img{display:block;width:100%;height:auto}
+details.fichier{margin:10px 0 18px;border:1px solid var(--trait);border-radius:6px;background:var(--papier)}
+details.fichier summary{cursor:pointer;padding:12px 16px;font-weight:600;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+details.fichier summary span{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-weight:400;color:var(--doux)}
+details.fichier[open] summary{border-bottom:1px solid var(--trait)}
+details.fichier .contenu{padding:4px 16px 16px}
+.role{background:var(--vert-clair);padding:10px 14px;border-radius:4px}
+.morceau{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--trait)}
+.morceau:first-of-type{border-top:0}
+.lignes{font-size:.82rem;color:var(--doux);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.morceau .bloc{margin:0 0 10px}
+.explication p:first-child{margin-top:0}
+.explication pre{background:#eef0eb;color:var(--encre);padding:10px 12px;font-size:12.5px}
+.rappels{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:4px 16px 8px;margin:16px 0}
+.rappels h4{margin:12px 0 0;font-size:1rem}
+.signature{margin-top:60px;padding-top:16px;border-top:1px solid var(--trait);color:var(--doux);font-size:.92rem}
+:focus-visible{outline:2px solid var(--vert);outline-offset:2px}
+@media (max-width:600px){.tete h1{font-size:1.7rem}h2{font-size:1.35rem}}
+@media print{nav.sommaire,.copier{display:none}details.fichier{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="tete"><div class="cadre">
+<small>Formation · 4 jours</small>
+<h1>IA agentique pour le DevOps : de l'alerte à l'agent industrialisé</h1>
+<p>Chaque jour s'appuie sur le précédent. À la fin, les candidats ont construit un seul système complet sur leur cluster : un agent qui détecte, enquête avec ses outils, s'appuie sur les connaissances de l'équipe, et dont la configuration et les modèles évoluent par des pipelines mesurés.</p>
+<div class="meta"><span>Public <b>ingénieurs DevOps</b></span><span>Prérequis <b>Kubernetes, Helm, Git, notions de Python</b></span></div>
+</div></header>
+
+<main class="page">
+
+<h2><span class="n">◆</span>Programme</h2>
+<table>
+<tr><th>Jour</th><th>TP</th><th>Ce que les candidats construisent</th><th>Notions d'IA</th></tr>
+<tr><td>1</td><td><a href="index.html">TP1 — Agent d'incidents</a></td><td>Prometheus + Alertmanager, agent Python qui diagnostique avec Ollama, emails avec bouton de correction et email de résolution</td><td>LLM, prompt, sortie JSON, température, garde-fous, validation humaine</td></tr>
+<tr><td>1 (bonus) ou 4</td><td><a href="index.html#s9">TP1 partie 9 — Console et opérateur</a></td><td>CRD <code>RegleAlerte</code> et <code>ConfigurationAgent</code>, opérateur kopf, console web, bac à sable de prompts</td><td>Optimisation de prompt, comparaison de modèles</td></tr>
+<tr><td>2</td><td><a href="tp2.html">TP2 — MCP et agent outillé</a></td><td>Serveur MCP dans le cluster, agent LangGraph qui choisit ses outils, branchement à VS Code et Claude Desktop, outils d'écriture avec confirmation</td><td>Appel d'outils, boucle ReAct, MCP (outils, ressources, prompts, élicitation), sécurité des agents</td></tr>
+<tr><td>3</td><td><a href="tp3.html">TP3 — RAG et évaluation</a></td><td>pgvector, indexation des runbooks, recherche hybride, outil MCP <code>chercher_runbook</code>, jeu de test, traces Langfuse</td><td>Embeddings, découpage, recherche hybride, évaluation, observabilité</td></tr>
+<tr><td>4</td><td><a href="tp4.html">TP4 — MLOps</a></td><td>Argo Workflows : évaluation de configurations et promotion ; Isolation Forest entraîné, versionné et servi ; outil MCP <code>detecter_anomalies</code></td><td>LLMOps, suivi d'expériences, registre de modèles, réentraînement, portes de qualité</td></tr>
+</table>
+
+<h2><span class="n">◆</span>Infrastructure</h2>
+<table>
+<tr><th>Où</th><th>Quoi</th></tr>
+<tr><td>Cluster de chaque candidat</td><td>Prometheus, Alertmanager, Mailpit, agent, console et opérateur, serveur MCP, pgvector, Argo Workflows, service d'anomalies</td></tr>
+<tr><td>VM Ollama (172.16.3.60)</td><td>Modèles de langage et d'embedding, partagés : <code>qwen2.5:7b</code> (ou équivalent) et <code>nomic-embed-text</code></td></tr>
+<tr><td>VM outils partagés</td><td>Langfuse et MLflow, installés par le formateur : voir <a href="vm-outils/README.md"><code>vm-outils/</code></a></td></tr>
+<tr><td>Poste du candidat</td><td>kubectl, Helm, Docker, Python 3.11+, Node.js 18+ (MCP Inspector)</td></tr>
+</table>
+
+<h2><span class="n">◆</span>Avant la formation (formateur)</h2>
+<ol>
+<li>Installer la VM outils partagés (<code>vm-outils/</code>) et générer les fiches des candidats.</li>
+<li>Sur la VM Ollama : <code>ollama pull qwen2.5:7b</code> et <code>ollama pull nomic-embed-text</code>.</li>
+<li>Créer un projet Harbor par candidat (ou un projet commun) pour les images.</li>
+<li>Vérifier depuis un cluster : Ollama (11434), MLflow (5000), Langfuse (3000), Harbor.</li>
+</ol>
+
+<p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
+</main>
+
+
+</body>
+</html>

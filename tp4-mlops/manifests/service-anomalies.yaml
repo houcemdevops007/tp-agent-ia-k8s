@@ -1,0 +1,39 @@
+# TP4 — le service qui sert le modèle « champion » d'anomalies. Remplacer IMAGE_MLOPS, CANDIDAT, IP_VM_OUTILS.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: anomalies
+  namespace: agent-ia
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: anomalies}
+  template:
+    metadata:
+      labels: {app: anomalies}
+    spec:
+      containers:
+        - name: service
+          image: IMAGE_MLOPS
+          env:
+            - {name: CANDIDAT, value: CANDIDAT}
+            - {name: MLFLOW_TRACKING_URI, value: "http://IP_VM_OUTILS:5000"}
+            - {name: PROMETHEUS_URL, value: "http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090"}
+            - {name: BASE_SQLITE, value: /tmp/inutile.db}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /sante, port: 8080}
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 768Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: anomalies
+  namespace: agent-ia
+spec:
+  selector: {app: anomalies}
+  ports:
+    - {port: 8080, targetPort: 8080}

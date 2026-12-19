@@ -1,0 +1,102 @@
+# TP4 — pipeline LLMOps : évaluer plusieurs configurations de l'agent en parallèle, puis promouvoir la meilleure.
+#   argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=true --watch
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: evaluation-agent
+  namespace: mlops
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: principal
+  parallelism: 2                       # Ollama est partagé par toute la classe : pas plus de 2 évaluations à la fois
+  ttlStrategy:
+    secondsAfterCompletion: 86400
+  podGC:
+    strategy: OnWorkflowSuccess
+  arguments:
+    parameters:
+      - {name: modeles, value: '["qwen2.5:7b"]'}
+      - {name: variantes, value: '["base", "doubler-memoire", "prudent"]'}
+      - {name: temperature, value: "0.1"}
+      - {name: avec-rag, value: "true"}
+      - {name: seuil, value: "0.8"}
+      - {name: promouvoir, value: "false"}
+      - {name: image, value: IMAGE_MLOPS}
+  volumes:
+    - name: variantes
+      configMap: {name: variantes-prompt}
+
+  templates:
+    - name: principal
+      steps:
+        - - name: matrice
+            template: generer-matrice
+        - - name: evaluer
+            template: evaluer
+            arguments:
+              parameters:
+                - {name: modele, value: "{{item.modele}}"}
+                - {name: variante, value: "{{item.variante}}"}
+            withParam: "{{steps.matrice.outputs.result}}"
+        - - name: choisir
+            template: choisir
+
+    # produit cartésien modèles × variantes → une liste JSON que withParam déploie en étapes parallèles
+    - name: generer-matrice
+      script:
+        image: python:3.12-alpine
+        command: [python]
+        source: |
+          import json
+          modeles = json.loads('{{workflow.parameters.modeles}}')
+          variantes = json.loads('{{workflow.parameters.variantes}}')
+          print(json.dumps([{"modele": m, "variante": v} for m in modeles for v in variantes]))
+
+    - name: evaluer
+      inputs:
+        parameters:
+          - name: modele
+          - name: variante
+      retryStrategy:
+        limit: 1                        # un appel Ollama qui expire ne doit pas faire échouer tout le pipeline
+      container:
+        image: "{{workflow.parameters.image}}"
+        command: [python, -m, mlops.evaluer_config]
+        args:
+          - --modele={{inputs.parameters.modele}}
+          - --variante={{inputs.parameters.variante}}
+          - --temperature={{workflow.parameters.temperature}}
+          - --workflow={{workflow.name}}
+          - --sortie=/tmp/resultat.json
+        env:
+          - {name: AVEC_RAG, value: "{{workflow.parameters.avec-rag}}"}
+          - name: RAG_DSN
+            valueFrom: {secretKeyRef: {name: rag-dsn, key: RAG_DSN, optional: true}}
+          - {name: BASE_SQLITE, value: /tmp/inutile.db}
+        envFrom:
+          - configMapRef: {name: mlops-config}
+          - secretRef: {name: langfuse, optional: true}
+        volumeMounts:
+          - {name: variantes, mountPath: /variantes}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {memory: 1Gi}
+      outputs:
+        parameters:
+          - name: resultat
+            valueFrom: {path: /tmp/resultat.json}
+
+    - name: choisir
+      container:
+        image: "{{workflow.parameters.image}}"
+        command: [python, -m, mlops.choisir_meilleure]
+        args:
+          - --workflow={{workflow.name}}
+          - --seuil={{workflow.parameters.seuil}}
+          - --promouvoir={{workflow.parameters.promouvoir}}
+        envFrom:
+          - configMapRef: {name: mlops-config}
+      outputs:
+        parameters:
+          - name: decision
+            valueFrom: {path: /tmp/decision.json}

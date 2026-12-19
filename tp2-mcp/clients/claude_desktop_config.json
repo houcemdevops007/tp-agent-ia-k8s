@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "k8s-incidents": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://IP_DU_NOEUD:30882/mcp", "--allow-http"]
+    }
+  }
+}

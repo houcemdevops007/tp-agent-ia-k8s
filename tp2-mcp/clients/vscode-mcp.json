@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "k8s-incidents": {
+      "type": "http",
+      "url": "http://IP_DU_NOEUD:30882/mcp"
+    }
+  }
+}
