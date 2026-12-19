@@ -152,11 +152,7 @@ echo "Serveur MCP : http://$IP_NOEUD:30882/mcp"</code></pre></div>
 
 <h2 id="s3"><span class="n">3</span>L'agent enquêteur : une boucle LangGraph</h2>
 <p>L'agent (<code>tp2-mcp/agent/enqueteur.py</code>) suit le schéma <b>ReAct</b> : le modèle raisonne, demande un ou plusieurs appels d'outils, lit les résultats, et recommence jusqu'à pouvoir conclure.</p>
-<div class="schema"><pre>   START ──► [ modele ] ── la réponse contient des appels d'outils ? ── oui ──► [ outils ] ──┐
-                 ▲                                                                       │
-                 └────────────────────── résultats ajoutés aux messages ◄────────────────┘
-                 │
-                 └── non (réponse finale en JSON) ──► END</pre></div>
+<figure class="schema"><a href="assets/tp2-boucle-langgraph.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp2-boucle-langgraph.png" alt="Boucle ReAct de l'agent enquêteur : START, nœud modele (ChatOllama avec les outils liés), question « la réponse contient des appels d'outils ? » ; oui : nœud outils (ToolNode qui exécute les appels sur le serveur MCP) puis résultats ajoutés aux messages et retour au modèle ; non : réponse finale en JSON puis END. État partagé MessagesState, nombre de tours limité par --max-etapes." width="3600" height="1320" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <table>
 <tr><th>Notion</th><th>Dans le code</th></tr>
 <tr><td><b>Appel d'outil</b> (tool calling)</td><td><code>modele.bind_tools(outils)</code> : le modèle reçoit les schémas et peut répondre par un appel structuré <code>{"name": "decrire_pod", "args": {...}}</code> au lieu d'un texte. Il n'exécute rien : c'est le nœud <code>outils</code> qui appelle le serveur MCP.</td></tr>
