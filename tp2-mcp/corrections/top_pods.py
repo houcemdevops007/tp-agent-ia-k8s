@@ -18,14 +18,17 @@ PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://monitoring-kube-promet
 
 
 def top_pods(namespace: str) -> str:
-    """Les 5 pods qui consomment le plus de mémoire dans un namespace (mémoire de travail, en Mi),
-    avec leur limite. À utiliser quand on soupçonne un problème de mémoire (OOMKilled, lenteur, éviction)."""
+    """Les 5 pods qui ont consommé le plus de mémoire dans un namespace sur les 15 dernières minutes
+    (pic de mémoire de travail, en Mi), avec leur limite et le pourcentage atteint. Au-dessus de 90 % de la
+    limite, risque d'OOMKilled ; sous 80 %, la mémoire n'est pas en cause. À utiliser quand on soupçonne un
+    problème de mémoire (OOMKilled, lenteur, éviction). Le pic sur 15 minutes inclut les pods qui viennent
+    d'être tués et ne consomment plus rien au moment de la question."""
     # le namespace finit dans une requête PromQL : on le valide pour qu'il ne puisse rien y injecter
     if not re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", namespace):
         return "erreur : nom de namespace invalide"
     selecteur = f'namespace="{namespace}", container!="", image!=""'
     requetes = {
-        "memoire": f"topk(5, sum by (pod) (container_memory_working_set_bytes{{{selecteur}}}))",
+        "memoire": f"topk(5, max by (pod) (max_over_time(container_memory_working_set_bytes{{{selecteur}}}[15m])))",
         "limite": f'sum by (pod) (kube_pod_container_resource_limits{{namespace="{namespace}", resource="memory"}})',
     }
     resultats = {}
