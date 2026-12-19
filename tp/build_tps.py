@@ -1,4 +1,4 @@
-"""Génère tp2.html à tp5.html et index.html (page d'accueil de la formation) avec le style et le script de l'énoncé du TP1.
+"""Génère tp0.html, tp2.html à tp5.html et index.html (page d'accueil de la formation) avec le style et le script de l'énoncé du TP1.
 
 Chaque énoncé est un fragment HTML (contenu de <body>) : tp2-mcp/enonce.frag.html, etc.
 """
@@ -11,6 +11,7 @@ style = re.search(r"<style>.*?</style>", source, re.S).group(0)
 script = re.search(r"<script>.*?</script>", source, re.S).group(0)
 
 PAGES = {
+    "tp0.html": ("vm-outils/enonce.frag.html", "TP0 — Installer la VM des outils partagés"),
     "tp2.html": ("tp2-mcp/enonce.frag.html", "TP2 — MCP et agent outillé"),
     "tp3.html": ("tp3-rag/enonce.frag.html", "TP3 — RAG et évaluation"),
     "tp4.html": ("tp4-mlops/enonce.frag.html", "TP4 — MLOps avec Argo Workflows et MLflow"),

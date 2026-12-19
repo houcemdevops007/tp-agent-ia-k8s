@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP0 — Installer la VM des outils partagés</title>
+<style>
+:root{--fond:#f6f7f4;--papier:#fff;--encre:#1d2521;--doux:#5b6660;--trait:#dfe3dc;--vert:#0b6e4f;--vert-clair:#e3f1ea;--rouge:#b42318;--rouge-clair:#fdecea;--ambre:#9a6700;--ambre-clair:#fff4d6;--code:#16201b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.6 "Source Sans 3","Segoe UI",system-ui,sans-serif}
+header.tete{background:var(--code);color:#e8efe9;padding:48px 24px 40px}
+.tete .cadre,.page{max-width:900px;margin:0 auto}
+.tete small{color:#8fd3b3;font-weight:600;letter-spacing:.02em}
+.tete h1{font-size:2.3rem;line-height:1.15;margin:.3em 0 .4em}
+.tete p{max-width:68ch;color:#c4d0c8;margin:0}
+.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#c4d0c8;font-size:.95rem}
+.meta b{color:#fff}
+nav.sommaire{position:sticky;top:0;z-index:5;background:var(--papier);border-bottom:1px solid var(--trait)}
+nav.sommaire .page{display:flex;gap:4px;overflow-x:auto;padding:8px 24px;align-items:center}
+nav.sommaire a{white-space:nowrap;color:var(--doux);text-decoration:none;padding:4px 10px;border-radius:4px;font-size:.92rem}
+nav.sommaire a:hover,nav.sommaire a:focus-visible{background:var(--vert-clair);color:var(--vert)}
+.avancement{margin-left:auto;font-size:.85rem;color:var(--doux);white-space:nowrap;padding-left:12px}
+.page{padding:8px 24px 80px}
+h2,h3{scroll-margin-top:56px}
+h2{font-size:1.6rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--encre);display:flex;gap:.5em;align-items:baseline}
+h2 .n{font-variant-numeric:tabular-nums;color:var(--vert)}
+h3{font-size:1.15rem;margin:1.8em 0 .4em}
+p,li{max-width:74ch}
+code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:#eceee8;padding:.1em .35em;border-radius:3px}
+.bloc{position:relative;margin:12px 0 18px}
+pre{margin:0;background:var(--code);color:#dbe7df;padding:16px 18px;border-radius:6px;overflow-x:auto;font:13.5px/1.55 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.copier{position:absolute;top:8px;right:8px;background:#2c3a33;color:#dbe7df;border:0;border-radius:4px;padding:4px 10px;font-size:.8rem;cursor:pointer}
+.copier:hover,.copier:focus-visible{background:var(--vert);outline:none}
+.etape{display:flex;gap:10px;align-items:flex-start;margin:22px 0 4px;font-weight:600}
+.etape input{width:18px;height:18px;margin-top:4px;accent-color:var(--vert);flex:none}
+.etape.fait span{color:var(--doux);text-decoration:line-through}
+.note,.attention,.question{border-left:4px solid var(--vert);background:var(--vert-clair);padding:12px 16px;margin:16px 0;border-radius:0 4px 4px 0}
+.attention{border-color:var(--ambre);background:var(--ambre-clair)}
+.question{border-color:var(--encre);background:var(--papier)}
+details.reponse{margin:-8px 0 16px;padding:0 16px 8px;background:var(--papier);border-left:4px solid var(--encre)}
+details.reponse summary{cursor:pointer;color:var(--vert);font-weight:600}
+table{border-collapse:collapse;width:100%;margin:14px 0;background:var(--papier);font-size:.95rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--trait)}
+th{background:#eef0eb}
+.schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
+.schema pre{background:none;color:var(--encre);padding:0}
+figure.schema{margin:16px 0;padding:8px}
+figure.schema img{display:block;width:100%;height:auto}
+details.fichier{margin:10px 0 18px;border:1px solid var(--trait);border-radius:6px;background:var(--papier)}
+details.fichier summary{cursor:pointer;padding:12px 16px;font-weight:600;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+details.fichier summary span{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-weight:400;color:var(--doux)}
+details.fichier[open] summary{border-bottom:1px solid var(--trait)}
+details.fichier .contenu{padding:4px 16px 16px}
+.role{background:var(--vert-clair);padding:10px 14px;border-radius:4px}
+.morceau{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--trait)}
+.morceau:first-of-type{border-top:0}
+.lignes{font-size:.82rem;color:var(--doux);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.morceau .bloc{margin:0 0 10px}
+.explication p:first-child{margin-top:0}
+.explication pre{background:#eef0eb;color:var(--encre);padding:10px 12px;font-size:12.5px}
+.rappels{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:4px 16px 8px;margin:16px 0}
+.rappels h4{margin:12px 0 0;font-size:1rem}
+.signature{margin-top:60px;padding-top:16px;border-top:1px solid var(--trait);color:var(--doux);font-size:.92rem}
+:focus-visible{outline:2px solid var(--vert);outline-offset:2px}
+@media (max-width:600px){.tete h1{font-size:1.7rem}h2{font-size:1.35rem}}
+@media print{nav.sommaire,.copier{display:none}details.fichier{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="tete"><div class="cadre">
+<small>Formation IA agentique · Avant le jour 1</small>
+<h1>TP0 — Installer la VM des outils partagés</h1>
+<p>Une seule VM, hors des clusters, héberge pour toute la classe les outils des TP3 à TP5 : Langfuse pour tracer l'agent, MLflow pour les expériences et les modèles, n8n pour les workflows. Ce TP la monte de bout en bout avec les scripts du dossier <code>vm-outils/</code>, puis prépare un accès par candidat.</p>
+<div class="meta"><span>Durée <b>1 h à 1 h 30</b></span><span>Pour <b>le formateur</b> (ou un candidat en autonomie)</span><span>Outils <b>Proxmox · Ubuntu · Docker Compose</b></span></div>
+</div></header>
+
+<nav class="sommaire" aria-label="Sommaire"><div class="page">
+<a href="index.html">↖ Formation</a><a href="#s0">0 · Rôle</a><a href="#s1">1 · Créer la VM</a><a href="#s2">2 · Docker</a><a href="#s3">3 · Configurer</a><a href="#s4">4 · Démarrer</a><a href="#s5">5 · Candidats</a><a href="#s6">6 · n8n</a><a href="#s7">7 · Vérifier</a><a href="#s8">8 · Exploiter</a>
+<span class="avancement" id="avancement">0 étape faite</span>
+</div></nav>
+
+<main class="page">
+
+<h2 id="s0"><span class="n">0</span>Ce que fait la VM</h2>
+<p>Ces outils sont lourds et ne servent qu'à observer ou orchestrer : les installer dans chaque cluster coûterait cher pour rien. Une VM commune suffit, que les agents des candidats joignent par le réseau du lab. Ollama reste sur sa propre VM (172.16.3.60) ; tout le reste (agent, serveur MCP, pgvector, Argo) est dans le cluster de chaque candidat.</p>
+<table>
+<tr><th>Outil</th><th>Port</th><th>Utilisé dans</th><th>Rôle</th></tr>
+<tr><td><b>Langfuse</b></td><td>3000</td><td>TP2, TP3</td><td>Traces de chaque appel au modèle : prompt, réponse, outils, durée, scores</td></tr>
+<tr><td>MinIO de Langfuse</td><td>9090</td><td>TP3</td><td>Pièces jointes des traces, lues par les navigateurs</td></tr>
+<tr><td><b>MLflow</b></td><td>5000</td><td>TP4, TP5</td><td>Suivi des expériences, comparaison des configurations, registre de modèles</td></tr>
+<tr><td><b>n8n</b></td><td>5678</td><td>TP5</td><td>Workflows d'automatisation : alertes, assistant MCP, approbations, rapports</td></tr>
+</table>
+<p>Chaque outil a sa base PostgreSQL ; Langfuse y ajoute ClickHouse, Redis et MinIO. Tout tourne en conteneurs avec Docker Compose, un projet par outil (<code>langfuse</code>, <code>mlflow</code>, <code>n8n</code>). Les bases n'écoutent que sur <code>127.0.0.1</code>.</p>
+
+<h2 id="s1"><span class="n">1</span>Créer la VM</h2>
+<table>
+<tr><th></th><th>Minimum conseillé</th><th>Pourquoi</th></tr>
+<tr><td>Système</td><td>Ubuntu 24.04 ou 22.04 Server, ou Debian 12</td><td>Les scripts installent Docker depuis ses dépôts officiels</td></tr>
+<tr><td>vCPU</td><td>6</td><td>Langfuse (web, worker, ClickHouse) en consomme la plupart</td></tr>
+<tr><td>RAM</td><td>26 Go (24 sans n8n)</td><td>ClickHouse plante en dessous de 8 Go pour lui</td></tr>
+<tr><td>Disque</td><td>150 Go</td><td>Traces ClickHouse et fichiers MLflow</td></tr>
+<tr><td>Réseau</td><td>IP fixe sur le réseau du lab</td><td>Joignable par les nœuds de tous les clusters ; accès Internet pour les images</td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>Créer la VM dans Proxmox</span></label>
+<p>Dans l'interface : <b>Create VM</b>, ISO Ubuntu Server, disque SCSI de 150 Go, 6 cœurs (type <code>host</code>), 26 Go de mémoire sans ballooning, carte réseau VirtIO sur le pont du lab, agent QEMU coché. En ligne de commande sur l'hôte Proxmox, adaptez l'identifiant, le stockage, le pont et le nom de l'ISO :</p>
+<div class="bloc"><pre><code>qm create 300 --name vm-outils --ostype l26 --cores 6 --cpu host --memory 26624 --balloon 0 \
+  --scsihw virtio-scsi-single --scsi0 local-lvm:150,discard=on \
+  --net0 virtio,bridge=vmbr0 --agent 1 \
+  --ide2 local:iso/ubuntu-24.04-live-server-amd64.iso,media=cdrom --boot 'order=scsi0;ide2'
+qm start 300</code></pre></div>
+<p>Pendant l'installation d'Ubuntu, cochez <b>Install OpenSSH server</b> et créez votre compte d'administration.</p>
+<label class="etape"><input type="checkbox"><span>Donner une IP fixe à la VM</span></label>
+<p>Les candidats recevront cette adresse dans leur fiche ; elle est aussi écrite dans la configuration de Langfuse. Elle ne doit plus changer.</p>
+<div class="bloc"><pre><code>ip -br a                                   # nom de la carte (ens18 sous Proxmox)
+sudo tee /etc/netplan/60-ip-fixe.yaml &gt;/dev/null &lt;&lt;'FIN'
+network:
+  version: 2
+  ethernets:
+    ens18:
+      dhcp4: false
+      addresses: [172.16.3.70/24]          # à adapter à votre réseau
+      routes: [{to: default, via: 172.16.3.1}]
+      nameservers: {addresses: [172.16.3.1, 1.1.1.1]}
+FIN
+sudo chmod 600 /etc/netplan/60-ip-fixe.yaml
+sudo netplan try                           # Entrée pour valider dans les 120 s, sinon retour arrière</code></pre></div>
+<div class="note"><b>Une réservation DHCP</b> sur le routeur du lab fait aussi l'affaire et évite de toucher à netplan.</div>
+
+<h2 id="s2"><span class="n">2</span>Installer Docker</h2>
+<label class="etape"><input type="checkbox"><span>Récupérer les scripts</span></label>
+<div class="bloc"><pre><code>sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/houcemdevops007/tp-agent-ia-k8s.git
+cd tp-agent-ia-k8s/vm-outils
+ls</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Lancer 01-preparer-vm.sh</span></label>
+<div class="bloc"><pre><code>sudo ./01-preparer-vm.sh
+exit                                       # se déconnecter, puis se reconnecter en SSH
+cd tp-agent-ia-k8s/vm-outils && docker ps  # doit marcher sans sudo</code></pre></div>
+<p>Le script vérifie les ressources (et avertit si elles sont trop faibles), installe Docker Engine et le plugin Compose, ajoute votre compte au groupe <code>docker</code> et limite la taille des journaux des conteneurs.</p>
+<div class="question"><b>Question.</b> Pourquoi le script configure-t-il la rotation des journaux de Docker ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Par défaut, Docker garde tout ce que les conteneurs écrivent, sans limite. ClickHouse et le worker de Langfuse sont bavards : en quelques semaines, les journaux remplissent le disque et toute la VM s'arrête. Avec <code>max-size: 20m</code> et <code>max-file: 3</code>, chaque conteneur garde au plus 60 Mo de journaux.</p></details>
+
+<h2 id="s3"><span class="n">3</span>Configurer les secrets</h2>
+<label class="etape"><input type="checkbox"><span>Lancer 02-configurer.sh</span></label>
+<div class="bloc"><pre><code>./02-configurer.sh
+# Adresse IP de la VM vue depuis les clusters [172.16.3.70] : Entrée
+# Email du compte formateur Langfuse [formateur@efi-academy.com] : Entrée ou votre email</code></pre></div>
+<p>Le script écrit <code>.env</code> (droits <code>600</code>, ignoré par Git) avec l'IP de la VM et tous les secrets, tirés au hasard :</p>
+<table>
+<tr><th>Variables</th><th>Rôle</th></tr>
+<tr><td><code>NEXTAUTH_SECRET</code>, <code>SALT</code>, <code>ENCRYPTION_KEY</code></td><td>Sessions, hachage des clés d'API et chiffrement de Langfuse</td></tr>
+<tr><td><code>LANGFUSE_INIT_*</code></td><td>Création automatique au premier démarrage : organisation, projet partagé « Formation agent IA », ses clés d'API, compte formateur</td></tr>
+<tr><td>Mots de passe des bases</td><td>PostgreSQL, ClickHouse, Redis, MinIO de Langfuse ; PostgreSQL de MLflow et de n8n</td></tr>
+<tr><td><code>N8N_ENCRYPTION_KEY</code></td><td>Chiffre les identifiants enregistrés dans n8n</td></tr>
+</table>
+<p>Notez le <b>mot de passe du compte formateur Langfuse</b> affiché à la fin (il reste dans <code>.env</code>, variable <code>LANGFUSE_INIT_USER_PASSWORD</code>).</p>
+<div class="question"><b>Question.</b> Le script refuse de réécrire un <code>.env</code> existant. Pourquoi ne pas simplement régénérer les secrets à chaque lancement ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Les bases ont été créées avec les anciens mots de passe, et les données chiffrées avec les anciennes clés : de nouveaux secrets rendraient Langfuse, MLflow et n8n incapables de lire leurs propres bases. On ne change ces secrets qu'en repartant de zéro (<code>./reinitialiser.sh</code>). C'est aussi pour cela qu'on sauvegarde <code>.env</code> avec les bases.</p></details>
+
+<h2 id="s4"><span class="n">4</span>Démarrer les services</h2>
+<label class="etape"><input type="checkbox"><span>Lancer 03-demarrer.sh</span></label>
+<div class="bloc"><pre><code>./03-demarrer.sh          # 5 à 10 minutes la première fois : téléchargement des images et migrations</code></pre></div>
+<p>Le script télécharge les images, construit celle de MLflow (MLflow 3.18.2 avec le pilote PostgreSQL), démarre les trois projets Compose, puis attend que Langfuse et MLflow répondent. Il affiche les adresses à la fin.</p>
+<label class="etape"><input type="checkbox"><span>Ouvrir Langfuse et MLflow</span></label>
+<ul>
+<li><b>Langfuse</b> : <code>http://IP_VM:3000</code>, connexion avec l'email et le mot de passe du formateur. Le projet « Formation agent IA » existe déjà, avec ses clés d'API (Settings → API Keys).</li>
+<li><b>MLflow</b> : <code>http://IP_VM:5000</code>, pas de connexion. L'expérience « Default » est vide.</li>
+</ul>
+<div class="bloc"><pre><code>docker compose --env-file .env -p langfuse -f langfuse/docker-compose.yml ps   # tous « running » ou « healthy »
+docker compose --env-file .env -p mlflow   -f mlflow/docker-compose.yml   ps</code></pre></div>
+
+<h2 id="s5"><span class="n">5</span>Préparer les candidats</h2>
+<label class="etape"><input type="checkbox"><span>Écrire la liste des candidats</span></label>
+<div class="bloc"><pre><code>cp candidats.exemple.txt candidats.txt
+nano candidats.txt
+# un candidat par ligne : identifiant (minuscules, chiffres, tirets), puis son email s'il en a un
+#   amine-benali
+#   sarah-martin sarah.martin@exemple.fr</code></pre></div>
+<p>L'identifiant est celui que chaque candidat mettra dans <code>$CANDIDAT</code> pendant tous les TP : il préfixe ses expériences MLflow, ses traces Langfuse et ses workflows n8n.</p>
+<label class="etape"><input type="checkbox"><span>Lancer 04-candidats.sh</span></label>
+<div class="bloc"><pre><code>./04-candidats.sh candidats.txt
+ls fiches/ && cat fiches/amine-benali.txt</code></pre></div>
+<p>Pour chaque candidat : deux expériences MLflow (<code>tp4-&lt;candidat&gt;</code> et <code>tp4-&lt;candidat&gt;-anomalies</code>) et une fiche avec les adresses, les clés du projet Langfuse partagé et la commande de test. Les candidats créent leur compte Langfuse eux-mêmes (« Sign up ») et rejoignent automatiquement le projet partagé.</p>
+<div class="question"><b>Question.</b> Pourquoi un projet Langfuse partagé plutôt qu'un projet par candidat ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Créer des projets par API demande l'API d'administration de Langfuse, réservée à l'édition Entreprise. Dans le projet commun, chaque candidat envoie <code>user_id=&lt;candidat&gt;</code> avec ses traces et filtre l'interface sur son identifiant. Le formateur, lui, voit toute la classe au même endroit, ce qui aide pour comparer les agents.</p></details>
+
+<h2 id="s6"><span class="n">6</span>Activer n8n (TP5)</h2>
+<p>Avec la version actuelle de <code>02-configurer.sh</code>, n8n a déjà démarré à l'étape 4. Sur une VM installée avant le TP5, <code>06-n8n.sh</code> ajoute ses secrets à <code>.env</code> et le démarre ; sinon il vérifie simplement qu'il répond.</p>
+<label class="etape"><input type="checkbox"><span>Démarrer n8n et créer le compte propriétaire</span></label>
+<div class="bloc"><pre><code>git pull                  # récupère les derniers scripts
+./06-n8n.sh</code></pre></div>
+<p>Ouvrez <code>http://IP_VM:5678</code> : le premier compte créé est le <b>propriétaire</b> de l'instance. Créez-le avec l'adresse du formateur.</p>
+<label class="etape"><input type="checkbox"><span>Créer une clé d'API et inscrire les candidats</span></label>
+<p>Dans n8n : <b>Settings → n8n API → Create an API key</b>. Copiez la clé (elle ne s'affiche qu'une fois), puis :</p>
+<div class="bloc"><pre><code>N8N_API_KEY='la-clé-copiée' ./07-n8n-candidats.sh candidats.txt</code></pre></div>
+<p>Chaque candidat reçoit un compte membre (son email, ou <code>&lt;identifiant&gt;@formation.local</code>) et un lien d'invitation, ajouté à la fin de sa fiche. Lancez <code>07</code> après <code>04</code> : <code>04</code> réécrit les fiches.</p>
+<div class="note"><b>Clé N8N_ENCRYPTION_KEY.</b> Elle chiffre les identifiants que les candidats enregistrent dans n8n (SMTP, Ollama…). Sans elle, une sauvegarde de la base n8n est inutilisable : <code>sauvegarder.sh</code> copie <code>.env</code> avec les bases.</div>
+
+<h2 id="s7"><span class="n">7</span>Vérifier et ouvrir le réseau</h2>
+<label class="etape"><input type="checkbox"><span>Lancer 05-verifier.sh</span></label>
+<div class="bloc"><pre><code>./05-verifier.sh</code></pre></div>
+<p>Le script teste chaque service par <code>localhost</code> et par l'IP de la VM, vérifie que les clés Langfuse sont acceptées, et affiche la mémoire et le disque. Toutes les lignes doivent être <code>OK</code>.</p>
+<label class="etape"><input type="checkbox"><span>Filtrer les ports</span></label>
+<p>Docker publie ses ports <b>en contournant ufw</b> : un pare-feu dans la VM ne protège pas les conteneurs. Filtrez au niveau de Proxmox (Pare-feu de la VM) ou du réseau.</p>
+<table>
+<tr><th>Sens</th><th>Ports</th><th>Pour</th></tr>
+<tr><td>Réseau du lab → VM</td><td>3000, 5000, 5678, 9090</td><td>Langfuse, MLflow, n8n, MinIO ; rien d'autre</td></tr>
+<tr><td>VM → nœuds des clusters</td><td>30880, 30882, 30746, 30826</td><td>n8n vers l'agent, le serveur MCP, Argo et le SMTP de Mailpit (TP5)</td></tr>
+<tr><td>VM → VM Ollama</td><td>11434</td><td>Nœuds IA de n8n (TP5)</td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>Tester depuis un cluster</span></label>
+<div class="bloc"><pre><code>kubectl run test-outils --rm -it --image=curlimages/curl --restart=Never -- \
+  sh -c 'curl -s http://IP_VM:5000/health; echo; curl -s http://IP_VM:3000/api/public/health; echo; curl -s http://IP_VM:5678/healthz; echo'</code></pre></div>
+<p>Réponse attendue : <code>OK</code>, puis un JSON avec <code>"status":"OK"</code>, puis <code>{"status":"ok"}</code>. Distribuez ensuite les fiches aux candidats.</p>
+
+<h2 id="s8"><span class="n">8</span>Exploiter la VM</h2>
+<table>
+<tr><th>Besoin</th><th>Commande</th></tr>
+<tr><td>État, ressources</td><td><code>./05-verifier.sh</code></td></tr>
+<tr><td>Journaux</td><td><code>docker compose --env-file .env -p langfuse -f langfuse/docker-compose.yml logs -f langfuse-web</code> (ou <code>-p mlflow</code>, <code>-p n8n</code> avec leur fichier)</td></tr>
+<tr><td>Sauvegarder</td><td><code>./sauvegarder.sh</code> : bases PostgreSQL, fichiers MLflow, <code>.env</code></td></tr>
+<tr><td>Nouvelle session de formation</td><td><code>./reinitialiser.sh</code> (efface toutes les données), puis reprendre à l'étape 3</td></tr>
+<tr><td>Fermer les inscriptions Langfuse</td><td><code>AUTH_DISABLE_SIGNUP=true</code> dans <code>.env</code>, puis <code>./03-demarrer.sh</code></td></tr>
+<tr><td>Mettre à jour</td><td>changer <code>LANGFUSE_IMAGE_TAG</code> ou <code>N8N_IMAGE_TAG</code> dans <code>.env</code>, puis <code>./03-demarrer.sh</code></td></tr>
+</table>
+<table>
+<tr><th>Symptôme</th><th>Cause probable</th><th>Correction</th></tr>
+<tr><td>Langfuse en « ÉCHEC » après 7 minutes</td><td>Migrations encore en cours, ou ClickHouse à court de mémoire</td><td><code>docker logs langfuse-clickhouse-1 | grep -i memory</code> ; augmenter la RAM</td></tr>
+<tr><td>MLflow : « Invalid Host header »</td><td>Adresse absente de <code>MLFLOW_SERVER_ALLOWED_HOSTS</code></td><td>L'ajouter dans <code>mlflow/docker-compose.yml</code>, puis <code>./03-demarrer.sh</code></td></tr>
+<tr><td>n8n : la connexion échoue en boucle</td><td>Cookie sécurisé refusé en HTTP</td><td>Vérifier <code>N8N_SECURE_COOKIE=false</code> dans <code>n8n/docker-compose.yml</code></td></tr>
+<tr><td>Lien d'approbation n8n vers <code>localhost</code></td><td><code>WEBHOOK_URL</code> faux</td><td>Vérifier <code>IP_VM</code> dans <code>.env</code>, puis <code>./06-n8n.sh</code></td></tr>
+<tr><td>Les clusters ne joignent pas la VM</td><td>Pare-feu Proxmox ou routage</td><td>Test <code>curl</code> depuis un nœud, puis les règles</td></tr>
+<tr><td>Changer l'IP de la VM</td><td>L'IP est dans <code>.env</code> (Langfuse, n8n)</td><td>La remplacer dans <code>.env</code>, puis <code>./03-demarrer.sh</code> et <code>./04-candidats.sh</code></td></tr>
+</table>
+
+<h2>À la fin du TP0</h2>
+<ul>
+<li><code>./05-verifier.sh</code> tout en <code>OK</code>, et le test depuis un cluster qui répond.</li>
+<li>Une fiche par candidat dans <code>fiches/</code>, avec son lien d'invitation n8n.</li>
+<li>Une première sauvegarde (<code>./sauvegarder.sh</code>), copiée hors de la VM.</li>
+</ul>
+<p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
+</main>
+
+<script>
+(function(){
+  var cases=[].slice.call(document.querySelectorAll('.etape input'));
+  var cle='tp-agent-ia-k8s-tp0.html';
+  var etat={};
+  try{etat=JSON.parse(localStorage.getItem(cle)||'{}')}catch(e){}
+  function maj(){
+    var n=0;cases.forEach(function(c){c.parentNode.classList.toggle('fait',c.checked);if(c.checked)n++});
+    document.getElementById('avancement').textContent=n+' / '+cases.length+' étapes faites';
+  }
+  cases.forEach(function(c,i){c.checked=!!etat[i];c.addEventListener('change',function(){etat[i]=c.checked;try{localStorage.setItem(cle,JSON.stringify(etat))}catch(e){}maj()})});
+  maj();
+  document.querySelectorAll('.bloc').forEach(function(b){
+    var bt=document.createElement('button');bt.className='copier';bt.type='button';bt.textContent='Copier';
+    bt.addEventListener('click',function(){
+      var t=b.querySelector('pre').innerText;
+      var fini=function(){bt.textContent='Copié';setTimeout(function(){bt.textContent='Copier'},1500)};
+      if(navigator.clipboard){navigator.clipboard.writeText(t).then(fini,fini)}else{fini()}
+    });
+    b.appendChild(bt);
+  });
+})();
+</script>
+</body>
+</html>

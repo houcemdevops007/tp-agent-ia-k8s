@@ -1,5 +1,6 @@
 # Un identifiant par ligne : minuscules, chiffres et tirets (le même que $CANDIDAT dans les TP).
+# Facultatif : l'email du candidat après un espace (utilisé pour son compte n8n par 07-n8n-candidats.sh).
 # Copier ce fichier en candidats.txt et le compléter.
 amine-benali
-sarah-martin
+sarah-martin sarah.martin@exemple.fr
 yassine-trabelsi

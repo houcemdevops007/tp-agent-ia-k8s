@@ -2,6 +2,7 @@
 
 | Jour | Énoncé | Dossier |
 |---|---|---|
+| Avant | `tp0.html` — TP0 installation de la VM des outils partagés (Langfuse, MLflow, n8n) | `vm-outils/` |
 | 1 | `tp1.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
 | 2 | `tp2.html` — TP2 serveur MCP et agent LangGraph | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |

@@ -19,7 +19,7 @@ creer_experience() {  # MLflow REST : crée l'expérience, ou ne fait rien si el
 
 total=0
 while IFS= read -r c || [ -n "$c" ]; do
-  c=$(echo "$c" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+  c=$(echo "$c" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')   # 1re colonne : identifiant (l'email éventuel sert à 07)
   [ -z "$c" ] && continue
   case "$c" in \#*) continue ;; esac
   if ! [[ "$c" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]]; then echo "Ignoré (identifiant invalide) : $c"; continue; fi

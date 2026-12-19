@@ -81,6 +81,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 <h2><span class="n">◆</span>Programme</h2>
 <table>
 <tr><th>Jour</th><th>TP</th><th>Ce que les candidats construisent</th><th>Notions d'IA</th></tr>
+<tr><td>Avant</td><td><a href="tp0.html">TP0 — VM des outils partagés</a></td><td>VM Proxmox avec Docker : Langfuse, MLflow et n8n, un accès par candidat (fiches, comptes n8n)</td><td>Infrastructure de l'IA : observabilité, suivi d'expériences, orchestration</td></tr>
 <tr><td>1</td><td><a href="tp1.html">TP1 — Agent d'incidents</a></td><td>Prometheus + Alertmanager, agent Python qui diagnostique avec Ollama, emails avec bouton de correction et email de résolution</td><td>LLM, prompt, sortie JSON, température, garde-fous, validation humaine</td></tr>
 <tr><td>1 (bonus) ou 4</td><td><a href="tp1.html#s9">TP1 partie 9 — Console et opérateur</a></td><td>CRD <code>RegleAlerte</code> et <code>ConfigurationAgent</code>, opérateur kopf, console web, bac à sable de prompts</td><td>Optimisation de prompt, comparaison de modèles</td></tr>
 <tr><td>2</td><td><a href="tp2.html">TP2 — MCP et agent outillé</a></td><td>Serveur MCP dans le cluster, agent LangGraph qui choisit ses outils, branchement à VS Code et Claude Desktop, outils d'écriture avec confirmation</td><td>Appel d'outils, boucle ReAct, MCP (outils, ressources, prompts, élicitation), sécurité des agents</td></tr>
@@ -94,13 +95,13 @@ details.fichier .contenu{padding:4px 16px 16px}
 <tr><th>Où</th><th>Quoi</th></tr>
 <tr><td>Cluster de chaque candidat</td><td>Prometheus, Alertmanager, Mailpit, agent, console et opérateur, serveur MCP, pgvector, Argo Workflows, service d'anomalies ; NodePort SMTP de Mailpit pour n8n (TP5)</td></tr>
 <tr><td>VM Ollama (172.16.3.60)</td><td>Modèles de langage et d'embedding, partagés : <code>qwen2.5:7b</code> (ou équivalent) et <code>nomic-embed-text</code></td></tr>
-<tr><td>VM outils partagés</td><td>Langfuse, MLflow et n8n, installés par le formateur : voir <a href="vm-outils/README.md"><code>vm-outils/</code></a></td></tr>
+<tr><td>VM outils partagés</td><td>Langfuse, MLflow et n8n, installés par le formateur : voir le <a href="tp0.html">TP0</a></td></tr>
 <tr><td>Poste du candidat</td><td>kubectl, Helm, Docker, Python 3.11+, Node.js 18+ (MCP Inspector)</td></tr>
 </table>
 
 <h2><span class="n">◆</span>Avant la formation (formateur)</h2>
 <ol>
-<li>Installer la VM outils partagés (<code>vm-outils/</code>) et générer les fiches des candidats.</li>
+<li>Installer la VM outils partagés en suivant le <a href="tp0.html">TP0</a> et générer les fiches des candidats.</li>
 <li>Sur la VM Ollama : <code>ollama pull qwen2.5:7b</code> et <code>ollama pull nomic-embed-text</code>.</li>
 <li>Créer un projet Harbor par candidat (ou un projet commun) pour les images.</li>
 <li>Vérifier depuis un cluster : Ollama (11434), MLflow (5000), Langfuse (3000), n8n (5678), Harbor.</li>
