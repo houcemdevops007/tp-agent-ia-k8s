@@ -16,6 +16,7 @@ import time
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_mcp_adapters.tools import load_mcp_tools
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
@@ -80,17 +81,32 @@ async def enqueter(session, modele, consigne: str, max_etapes: int = 20, rappels
     debut, appels = time.time(), 0
     etat_final = None
     config = {"recursion_limit": max_etapes, "callbacks": rappels or []}
-    async for etat in graphe.astream({"messages": [SystemMessage(SYSTEME), HumanMessage(consigne)]},
-                                     config=config, stream_mode="values"):
-        etat_final = etat
-        dernier = etat["messages"][-1]
-        if isinstance(dernier, AIMessage) and dernier.tool_calls:
-            for appel in dernier.tool_calls:
-                appels += 1
-                afficher(f"  → {appel['name']}({json.dumps(appel['args'], ensure_ascii=False)})")
-        elif isinstance(dernier, ToolMessage):
-            afficher(f"    ← {str(dernier.content)[:160].replace(chr(10), ' ')}")
+    limite_atteinte = False
+    try:
+        async for etat in graphe.astream({"messages": [SystemMessage(SYSTEME), HumanMessage(consigne)]},
+                                         config=config, stream_mode="values"):
+            etat_final = etat
+            dernier = etat["messages"][-1]
+            if isinstance(dernier, AIMessage) and dernier.tool_calls:
+                for appel in dernier.tool_calls:
+                    appels += 1
+                    afficher(f"  → {appel['name']}({json.dumps(appel['args'], ensure_ascii=False)})")
+            elif isinstance(dernier, ToolMessage):
+                afficher(f"    ← {str(dernier.content)[:160].replace(chr(10), ' ')}")
+    except GraphRecursionError:
+        # garde-fou de boucle atteint : au lieu de planter, on demande au modèle de conclure avec ce qu'il a,
+        # SANS outils. Si l'état s'arrête sur une demande d'outil restée sans réponse, on la retire.
+        limite_atteinte = True
+        afficher(f"  ! limite de {max_etapes} étapes atteinte : conclusion forcée avec les preuves déjà réunies")
+        messages = list(etat_final["messages"])
+        if isinstance(messages[-1], AIMessage) and messages[-1].tool_calls:
+            messages.pop()
+        messages.append(HumanMessage("Tu as atteint la limite d'étapes. N'appelle plus aucun outil : "
+                                     "conclus maintenant avec le JSON demandé, à partir des résultats déjà obtenus."))
+        etat_final = {"messages": messages + [await modele.ainvoke(messages, config={"callbacks": rappels or []})]}
     conclusion = extraire_conclusion(etat_final["messages"][-1].content)
+    if limite_atteinte:
+        conclusion["_limite_atteinte"] = True
     conclusion["_appels_outils"] = appels
     conclusion["_duree_s"] = round(time.time() - debut, 1)
     return conclusion
@@ -117,7 +133,7 @@ async def principal() -> None:
     p.add_argument("--namespace", default="demo")
     p.add_argument("--pod")
     p.add_argument("--alertes", action="store_true", help="enquêter sur les alertes actives")
-    p.add_argument("--max-etapes", type=int, default=20)
+    p.add_argument("--max-etapes", type=int, default=30, help="étapes du graphe (un appel d'outil = 2 étapes)")
     p.add_argument("--question", help="consigne libre, par exemple « quels pods manquent de mémoire dans demo ? »")
     a = p.parse_args()
     if a.question:

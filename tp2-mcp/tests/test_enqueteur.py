@@ -60,3 +60,18 @@ def test_conclusion_illisible_ou_action_inventee():
 @pytest.fixture()
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_limite_atteinte_conclusion_forcee(cluster):  # noqa: F811
+    """Un modèle qui ne s'arrête pas : à la limite, l'agent ne plante pas et force une conclusion sans outils."""
+    appel = lambda i: AIMessage("", tool_calls=[{"name": "lister_pods_en_erreur", "args": {"namespace": "demo"}, "id": str(i)}])
+    finale = AIMessage(json.dumps({"cause": "image introuvable", "preuves": [], "action": "aucune",
+                                   "parametres": {}, "commande_manuelle": "", "runbook": None}))
+    modele = ModeleScripte(script=[appel(i) for i in range(3)] + [finale])  # 3 tours = 6 étapes, puis la limite
+    journal = []
+    async with create_connected_server_and_client_session(serveur.mcp) as session:
+        conclusion = await enqueteur.enqueter(session, modele, "Le pod demo/web-2-abc est en panne.",
+                                              max_etapes=6, afficher=journal.append)
+    assert conclusion["_limite_atteinte"] is True and conclusion["cause"] == "image introuvable"
+    assert any("limite de 6 étapes" in l for l in journal)
