@@ -52,7 +52,9 @@ def diagnostiquer_incident(namespace: str, pod: str) -> str: ...</code></pre></d
 mcp.run(transport="streamable-http")          # un seul point d'entrée HTTP : /mcp</code></pre></div>
 <p>Deux transports existent : <b>stdio</b> (le client lance le serveur comme un processus local) et <b>Streamable HTTP</b> (le serveur tourne à distance, ici dans le cluster). La liste <code>allowed_hosts</code> refuse les requêtes dont l'en-tête Host est inconnu (code 421), ce qui protège contre le DNS rebinding.</p>
 <label class="etape"><input type="checkbox"><span>Lancer les tests</span></label>
-<div class="bloc"><pre><code>python3 -m venv .venv && . .venv/bin/activate
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s                     # racine du dépôt
+sudo apt-get install -y python3-venv     # Debian / Ubuntu, si « ensurepip is not available »
+python3 -m venv .venv && . .venv/bin/activate
 pip install -r tp2-mcp/serveur/requirements.txt -r tp2-mcp/agent/requirements.txt -r tp3-rag/requirements.txt pytest anyio
 python -m pytest -q tp2-mcp/tests        # 6 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
 
@@ -97,9 +99,12 @@ npx @modelcontextprotocol/inspector</code></pre></div>
 <tr><td><b>Lecture seule</b></td><td><code>outils_lecture()</code> ne donne au modèle que les outils marqués <code>readOnlyHint</code></td></tr>
 </table>
 <label class="etape"><input type="checkbox"><span>Lancer une enquête sur la panne en cours</span></label>
-<div class="bloc"><pre><code>export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && . .venv/bin/activate      # le venv créé à l'étape des tests
+cd tp2-mcp                                         # « agent » désigne ici tp2-mcp/agent, pas le dossier agent/ du TP1
+export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b
 POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
-python -m agent.enqueteur --namespace demo --pod $POD        # depuis le dossier tp2-mcp, venv activé</code></pre></div>
+echo "pod : $POD"                                  # vide = scénario 01-web pas déployé
+python -m agent.enqueteur --namespace demo --pod $POD</code></pre></div>
 <p>Le journal montre chaque décision du modèle (<code>→ outil(arguments)</code>) et chaque résultat (<code>←</code>), puis la conclusion en JSON : cause, preuves, action, commande manuelle.</p>
 <label class="etape"><input type="checkbox"><span>Trois enquêtes à comparer</span></label>
 <ol>
