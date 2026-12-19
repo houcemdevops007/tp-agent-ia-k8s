@@ -85,17 +85,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 
 <h2 id="s0"><span class="n">0</span>Ce que MCP change</h2>
 <p>Le <b>Model Context Protocol</b> (MCP) est un protocole ouvert qui standardise la façon dont une application d'IA accède à des outils et à des données. On écrit une fois un <b>serveur MCP</b> qui expose des capacités ; n'importe quel <b>client MCP</b> (un agent maison, VS Code, Claude Desktop, un IDE…) peut ensuite s'en servir.</p>
-<div class="schema"><pre>   Clients MCP (le « cerveau »)                       Serveur MCP « k8s-incidents » (les « mains »)
- ┌──────────────────────────┐                       ┌─────────────────────────────────────────┐
- │ Agent enquêteur LangGraph│──┐                    │ OUTILS     lister_pods_en_erreur          │
- │ + Ollama  (ce TP)        │  │  Streamable HTTP   │            decrire_pod · logs_pod         │      API Kubernetes
- └──────────────────────────┘  ├──── JSON-RPC ─────►│            historique_deployment          │────► Prometheus
- ┌──────────────────────────┐  │   /mcp             │            requete_prometheus             │      Alertmanager
- │ MCP Inspector (test)     │──┤                    │            alertes_actives                │
- └──────────────────────────┘  │                    │            [écriture + confirmation]      │
- ┌──────────────────────────┐  │                    │ RESSOURCE  k8s://{namespace}/deployments  │
- │ VS Code / Claude Desktop │──┘                    │ PROMPT     diagnostiquer_incident         │
- └──────────────────────────┘                       └─────────────────────────────────────────┘</pre></div>
+<figure class="schema"><a href="assets/tp2-architecture-mcp.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp2-architecture-mcp.png" alt="Architecture MCP : les clients (agent LangGraph + Ollama, MCP Inspector, VS Code et Claude Desktop) parlent en Streamable HTTP JSON-RPC sur /mcp au serveur k8s-incidents, qui expose des outils (lister_pods_en_erreur, decrire_pod, logs_pod, historique_deployment, requete_prometheus, alertes_actives, écriture avec confirmation), une ressource et un prompt, et interroge l'API Kubernetes, Prometheus et Alertmanager." width="1923" height="818" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <table>
 <tr><th>Primitive MCP</th><th>Qui la déclenche</th><th>Dans ce TP</th></tr>
 <tr><td><b>Outil</b> (tool)</td><td>Le modèle, quand il juge utile de l'appeler</td><td>Lire un pod, ses logs, l'historique d'un Deployment, interroger Prometheus ; agir avec confirmation</td></tr>

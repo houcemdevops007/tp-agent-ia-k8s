@@ -14,17 +14,7 @@
 
 <h2 id="s0"><span class="n">0</span>MLOps et LLMOps</h2>
 <p>Le <b>MLOps</b> applique au machine learning les pratiques du DevOps : pipelines automatisés, versions, tests, déploiement contrôlé, surveillance. Le <b>LLMOps</b> en est la déclinaison pour les modèles de langage : on n'entraîne pas le modèle, mais on fait évoluer le prompt, le choix du modèle, le RAG… et chaque changement doit être mesuré.</p>
-<div class="schema"><pre>  PIPELINE 1 — LLMOps (évaluation-agent)                    PIPELINE 2 — ML classique (anomalies)
-  variantes de prompt × modèles                              Prometheus (6 h de métriques)
-        │ generer-matrice                                          │ entrainer : Isolation Forest
-        ▼                                                          ▼
-  evaluer ×N en parallèle ── jeu de test du TP3 ──► MLflow    MLflow : run + modèle enregistré (version N)
-        │                                       (métriques)        │ alias « champion » → version N
-        ▼                                                          ▼
-  choisir : meilleure ≥ seuil et > champion ?                recharger le service anomalies
-        │ oui                                                      │
-        ▼                                                          ▼
-  ConfigurationAgent (TP1) ──► opérateur ──► agent         outil MCP detecter_anomalies (TP2)</pre></div>
+<figure class="schema"><a href="assets/tp4-pipelines-mlops.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp4-pipelines-mlops.png" alt="Deux pipelines : LLMOps (générer la matrice prompts × modèles, évaluer en parallèle avec le jeu de test du TP3, choisir la meilleure au-dessus du seuil et meilleure que le champion, mettre à jour la ConfigurationAgent) et ML classique (6 h de métriques Prometheus, entraînement Isolation Forest, modèle versionné dans MLflow avec alias champion, rechargement du service anomalies, outil MCP detecter_anomalies)." width="1774" height="887" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <table>
 <tr><th>Outil</th><th>Rôle</th></tr>
 <tr><td><b>Argo Workflows</b></td><td>Moteur de pipelines natif Kubernetes : chaque étape est un pod ; les étapes s'enchaînent en séquence, en parallèle (fan-out) ou en graphe (DAG)</td></tr>

@@ -14,14 +14,7 @@
 
 <h2 id="s0"><span class="n">0</span>Workflow ou agent ?</h2>
 <p>Un <b>agent</b> décide lui-même de la suite : quel outil appeler, quand s'arrêter. Un <b>workflow</b> suit un chemin écrit d'avance, avec des conditions. En exploitation, on combine les deux : le workflow porte ce qui doit être prévisible (qui reçoit quoi, quand, avec quelle approbation), et l'agent n'intervient qu'aux étapes où il faut raisonner. n8n fait les deux : des nœuds classiques (HTTP, conditions, email, planification) et des nœuds IA (agent, chaîne LLM, outils MCP).</p>
-<div class="schema"><pre>                         VM outils partagés : n8n (5678) · MLflow (5000) · Langfuse (3000)
-                                            │
-  W1 Alertmanager ──webhook──► n8n ──► attend le diagnostic de l'agent (GET :30880/api/incidents)
-                                     └─► email critique / avertissement / résolue (SMTP Mailpit :30826)
-  W2 discussion n8n ──► Agent n8n + Ollama ──► outils du serveur MCP (:30882/mcp, lecture seule)
-  W3 lundi 7 h ──► Argo : evaluation-agent ──► attend la fin ──► classement MLflow
-                    └─► email « Promouvoir ? » ──oui──► Argo : promotion-agent ──► ConfigurationAgent
-  W4 chaque matin ──► incidents des 24 h ──► statistiques (code) + résumé (LLM) ──► email à l'équipe</pre></div>
+<figure class="schema"><a href="assets/tp5-workflows-n8n.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp5-workflows-n8n.png" alt="Les quatre workflows n8n : W1 Alertmanager vers n8n par webhook, diagnostic de l'agent, emails critique, avertissement ou résolu par le SMTP Mailpit ; W2 discussion n8n, agent n8n + Ollama, outils du serveur MCP en lecture seule ; W3 lundi 7 h, Argo evaluation-agent, classement MLflow, approbation, Argo promotion-agent, ConfigurationAgent ; W4 chaque matin, incidents des 24 h, statistiques et résumé LLM, email à l'équipe." width="1774" height="887" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <table>
 <tr><th></th><th>LangGraph (TP2)</th><th>n8n (ce TP)</th></tr>
 <tr><td>Forme</td><td>Code Python, versionné avec l'application</td><td>Workflows visuels, stockés dans n8n (exportables en JSON)</td></tr>

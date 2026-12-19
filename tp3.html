@@ -85,14 +85,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 
 <h2 id="s0"><span class="n">0</span>Pourquoi le RAG</h2>
 <p><b>RAG</b> signifie <i>Retrieval-Augmented Generation</i> : on <b>cherche</b> les passages pertinents dans une base documentaire, on les <b>ajoute</b> au contexte du modèle, puis le modèle <b>génère</b> sa réponse en s'appuyant dessus. Sans réentraîner le modèle, on lui donne des connaissances privées, à jour, et citables.</p>
-<div class="schema"><pre>  INDEXATION (une fois, puis à chaque modification)        INTERROGATION (à chaque incident)
-  runbooks/*.md ──► découpage ──► embeddings ──► pgvector   symptôme ──► embedding ─┐
-                    par section    (Ollama)       + index                            ├─► recherche hybride ──► 2 à 3 extraits
-                                                  plein texte    mots du symptôme ───┘        (RRF)                │
-                                                                                                                  ▼
-                                                                     modèle de langage ◄── faits + extraits ── prompt
-                                                                            │
-                                                                            ▼  diagnostic qui cite le runbook</pre></div>
+<figure class="schema"><a href="assets/tp3-pipeline-rag.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp3-pipeline-rag.png" alt="Pipeline RAG : indexation des runbooks (découpage, embeddings Ollama, pgvector avec index vectoriel et plein texte), puis à chaque incident : embedding du symptôme, recherche hybride RRF, 2 à 3 extraits ajoutés au prompt, et diagnostic du modèle qui cite le runbook." width="2172" height="724" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <p>Le dossier <code>tp3-rag/runbooks/</code> contient 8 runbooks (image introuvable, OOMKilled, configuration manquante, pod non planifiable, sondes, PVC, DNS) et 2 post-mortems. Certaines règles n'existent que là, par exemple « doubler au minimum la limite mémoire » : sans RAG, le modèle ne peut pas les connaître.</p>
 
 <h2 id="s1"><span class="n">1</span>Les notions</h2>
@@ -105,6 +98,8 @@ details.fichier .contenu{padding:4px 16px 16px}
 <tr><td><b>Plein texte</b></td><td>Recherche par mots, avec racinisation française (« redémarrages » trouve « redémarrer »)</td><td>colonne <code>tsv</code>, <code>to_tsvector('french', …)</code></td></tr>
 <tr><td><b>Recherche hybride (RRF)</b></td><td>On fusionne les deux classements : chaque liste donne 1/(60 + rang) à chaque morceau, les scores s'additionnent</td><td><code>rag/recherche.py</code></td></tr>
 </table>
+<p>Vu de l'utilisateur, le RAG s'inscrit dans une boucle : la requête (l'incident) déclenche la recherche de contexte, le modèle produit un diagnostic qui cite le runbook, et le retour de l'utilisateur permet d'ajuster la requête ou d'enrichir la base.</p>
+<figure class="schema"><a href="assets/tp3-boucle-rag.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp3-boucle-rag.png" alt="Boucle RAG : requête (incident), recherche de contexte dans l'index des runbooks avec pgvector, 2 à 3 extraits pertinents, génération du diagnostic par le LLM, résultat (diagnostic + runbook), puis itération par le retour de l'utilisateur." width="2172" height="724" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <div class="question"><b>Question.</b> Pourquoi ne pas se contenter de la recherche par vecteurs, plus « intelligente » ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Les embeddings capturent le sens général, mais traitent mal les termes exacts : un code d'erreur (<code>137</code>), un nom de raison (<code>ImagePullBackOff</code>), un message (<code>manifest unknown</code>). Ce sont justement les indices les plus fiables d'un incident. La recherche par mots les trouve à coup sûr, mais rate les reformulations (« tué par manque de mémoire » contre « OOMKilled »). L'hybride combine les deux, et la partie 4 le mesure.</p></details>
 
