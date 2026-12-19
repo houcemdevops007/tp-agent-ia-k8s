@@ -37,6 +37,9 @@ mcp = FastMCP(
     ),
     host="0.0.0.0",
     port=int(os.environ.get("PORT", "8080")),
+    # TP5 : certains clients (n8n) perdent la session MCP entre deux appels ; en mode sans état, chaque requête
+    # est indépendante. Contrepartie : plus d'élicitation, donc les outils d'écriture répondent « NON APPLIQUÉ ».
+    stateless_http=os.environ.get("MCP_SANS_ETAT", "false").lower() == "true",
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=HOTES,
                                                  allowed_origins=[f"http://{h}" for h in HOTES]),
 )

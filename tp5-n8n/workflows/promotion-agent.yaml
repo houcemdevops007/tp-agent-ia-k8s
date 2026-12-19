@@ -1,0 +1,33 @@
+# TP5 — promotion seule : reprend les résultats d'une évaluation déjà faite (TP4) et promeut la meilleure
+# configuration, sans tout réévaluer. n8n la lance après l'approbation humaine (workflow W3).
+#   argo submit -n mlops --from workflowtemplate/promotion-agent -p evaluation=evaluation-agent-x7k2p --watch
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: promotion-agent
+  namespace: mlops
+spec:
+  serviceAccountName: argo-workflow    # a le droit de modifier la ConfigurationAgent (Role du TP4)
+  entrypoint: promouvoir
+  ttlStrategy:
+    secondsAfterCompletion: 86400
+  arguments:
+    parameters:
+      - {name: evaluation}             # nom du workflow evaluation-agent dont on reprend les runs MLflow
+      - {name: seuil, value: "0.8"}
+      - {name: image, value: IMAGE_MLOPS}
+  templates:
+    - name: promouvoir
+      container:
+        image: "{{workflow.parameters.image}}"
+        command: [python, -m, mlops.choisir_meilleure]
+        args:
+          - --workflow={{workflow.parameters.evaluation}}
+          - --seuil={{workflow.parameters.seuil}}
+          - --promouvoir=true
+        envFrom:
+          - configMapRef: {name: mlops-config}
+      outputs:
+        parameters:
+          - name: decision
+            valueFrom: {path: /tmp/decision.json}

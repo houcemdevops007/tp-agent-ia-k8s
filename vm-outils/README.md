@@ -6,6 +6,7 @@ Une VM hors des clusters, installée une fois par le formateur, qui héberge pou
 |---|---|---|
 | **Langfuse** | Traces de chaque appel de l'agent au modèle (prompt, réponse, durée, outils appelés), évaluations | 3000 |
 | **MLflow** | Suivi des expériences, comparaison des prompts et modèles, registre de modèles (TP4) | 5000 |
+| **n8n** | Workflows d'automatisation du TP5 (alertes, assistant MCP, approbations, rapports) | 5678 |
 | MinIO de Langfuse | Pièces jointes des traces, utilisé par les navigateurs | 9090 |
 
 Ollama reste sur sa propre VM (172.16.3.60). Argo Workflows, pgvector et les agents restent dans le cluster de chaque candidat.
@@ -13,7 +14,8 @@ Ollama reste sur sa propre VM (172.16.3.60). Argo Workflows, pgvector et les age
 ```
  Cluster candidat 1 ─┐
  Cluster candidat 2 ─┼──► VM outils partagés ── :3000 Langfuse (web, worker, Postgres, ClickHouse, Redis, MinIO)
- Cluster candidat N ─┘                       └─ :5000 MLflow    (serveur, Postgres, fichiers)
+ Cluster candidat N ─┘                       ├─ :5000 MLflow    (serveur, Postgres, fichiers)
+                                             └─ :5678 n8n       (n8n, Postgres) — appelle aussi les NodePorts des clusters
 ```
 
 ## Prérequis
@@ -22,7 +24,7 @@ Ollama reste sur sa propre VM (172.16.3.60). Argo Workflows, pgvector et les age
 |---|---|
 | Système | Ubuntu 22.04 / 24.04 ou Debian 12 |
 | vCPU | 6 |
-| RAM | 24 Go (Langfuse seul en demande 16 ; ClickHouse plante en dessous) |
+| RAM | 24 Go (Langfuse seul en demande 16 ; ClickHouse plante en dessous) ; 26 Go avec n8n |
 | Disque | 150 Go |
 | Réseau | IP fixe sur le réseau du lab, joignable par les nœuds de tous les clusters ; accès Internet pour télécharger les images |
 
@@ -40,6 +42,25 @@ cp candidats.exemple.txt candidats.txt && nano candidats.txt
 ./04-candidats.sh candidats.txt # expériences MLflow + une fiche de connexion par candidat dans fiches/
 ./05-verifier.sh                # santé des services, clés Langfuse, mémoire, disque
 ```
+
+### Ajouter n8n (TP5)
+
+Une installation faite avec la version actuelle de `02-configurer.sh` contient déjà les secrets de n8n, et `03-demarrer.sh` le démarre. Sur une VM installée avant le TP5 :
+
+```bash
+git pull
+./06-n8n.sh                     # ajoute N8N_ENCRYPTION_KEY et le mot de passe de sa base à .env, démarre n8n
+```
+
+Puis :
+
+1. ouvrir `http://IP_VM:5678` et créer le compte **propriétaire** (formateur) ;
+2. Settings → n8n API → **Create an API key** ;
+3. `N8N_API_KEY=<clé> ./07-n8n-candidats.sh candidats.txt` : un compte membre par candidat, le lien d'invitation est ajouté à sa fiche (`<identifiant>@formation.local` si la ligne n'a pas d'email).
+
+`N8N_ENCRYPTION_KEY` chiffre les identifiants enregistrés dans n8n : sans elle, une sauvegarde de la base est inutilisable. `sauvegarder.sh` copie `.env` avec la base.
+
+n8n doit joindre, dans chaque cluster, les NodePorts 30880 (agent), 30882 (serveur MCP), 30746 (Argo) et 30826 (SMTP de Mailpit), et Alertmanager doit joindre n8n sur 5678 : ouvrez ces flux entre la VM et les nœuds.
 
 `02-configurer.sh` affiche le mot de passe du compte formateur Langfuse : notez-le. Il est aussi dans `.env` (`LANGFUSE_INIT_USER_PASSWORD`).
 
@@ -71,6 +92,8 @@ Réponse attendue : `OK`, puis un JSON contenant `"status":"OK"`.
 | État et ressources | `./05-verifier.sh` |
 | Journaux Langfuse | `docker compose --env-file .env -p langfuse -f langfuse/docker-compose.yml logs -f langfuse-web langfuse-worker` |
 | Journaux MLflow | `docker compose --env-file .env -p mlflow -f mlflow/docker-compose.yml logs -f mlflow` |
+| Journaux n8n | `docker compose --env-file .env -p n8n -f n8n/docker-compose.yml logs -f n8n` |
+| Mettre à jour n8n | changer `N8N_IMAGE_TAG` dans `.env`, puis `./06-n8n.sh` |
 | Arrêter / relancer | `docker compose … stop` / `./03-demarrer.sh` |
 | Sauvegarder | `./sauvegarder.sh` (bases PostgreSQL, fichiers MLflow, `.env`) |
 | Nouvelle session de formation | `./reinitialiser.sh` puis reprendre à l'étape 2 |
@@ -79,7 +102,7 @@ Réponse attendue : `OK`, puis un JSON contenant `"status":"OK"`.
 ## Sécurité
 
 - `.env` contient tous les secrets : il est créé en droits `600` et ignoré par Git. Ne le copiez pas dans un dépôt.
-- Docker publie ses ports **en contournant ufw**. Filtrez au niveau de Proxmox (pare-feu de la VM) ou du réseau : seuls 3000, 5000 et 9090 doivent être joignables, et seulement depuis le réseau du lab. Les bases (5432, 8123, 9000, 6379) sont déjà limitées à `127.0.0.1`.
+- Docker publie ses ports **en contournant ufw**. Filtrez au niveau de Proxmox (pare-feu de la VM) ou du réseau : seuls 3000, 5000, 5678 et 9090 doivent être joignables, et seulement depuis le réseau du lab. Les bases (5432, 8123, 9000, 6379) sont déjà limitées à `127.0.0.1`.
 - MLflow 3.5+ refuse les requêtes dont l'en-tête `Host` n'est pas autorisé (protection contre le DNS rebinding). L'IP de la VM est autorisée par `mlflow/docker-compose.yml`. Si vous ajoutez un nom DNS, ajoutez-le à `MLFLOW_SERVER_ALLOWED_HOSTS`.
 - Pour fermer les inscriptions Langfuse une fois la classe inscrite : `AUTH_DISABLE_SIGNUP=true` dans `.env`, puis `./03-demarrer.sh`.
 

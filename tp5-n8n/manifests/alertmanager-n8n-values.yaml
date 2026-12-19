@@ -1,0 +1,37 @@
+# TP5 — ajoute n8n comme 3e destinataire des alertes, à appliquer APRÈS les valeurs du TP1 :
+#   sed -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" -e "s#CANDIDAT#$CANDIDAT#" tp5-n8n/manifests/alertmanager-n8n-values.yaml > /tmp/am-n8n.yaml
+#   helm upgrade monitoring prometheus-community/kube-prometheus-stack -n monitoring \
+#     -f manifests/01-prometheus-values.yaml -f /tmp/am-n8n.yaml
+# Helm remplace les listes au lieu de les fusionner : routes et receivers sont donc recopiés en entier.
+alertmanager:
+  config:
+    route:
+      receiver: "null"
+      group_by: [alertname, namespace, pod]
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 1h
+      routes:
+        - receiver: agent-ia
+          matchers: ['source="tp-agent"']
+          continue: true
+        - receiver: n8n                      # nouveau : le workflow W1 reçoit les mêmes alertes
+          matchers: ['source="tp-agent"']
+          continue: true
+        - receiver: email-brut
+          matchers: ['source="tp-agent"']
+    receivers:
+      - name: "null"
+      - name: agent-ia
+        webhook_configs:
+          - url: http://agent-ia.agent-ia.svc:8080/alertmanager
+            send_resolved: true
+      - name: n8n
+        webhook_configs:
+          # chemin unique par candidat : les chemins de webhook sont partagés par toute l'instance n8n
+          - url: http://IP_VM_OUTILS:5678/webhook/alertes-CANDIDAT
+            send_resolved: true
+      - name: email-brut
+        email_configs:
+          - to: astreinte@lab.local
+            send_resolved: true

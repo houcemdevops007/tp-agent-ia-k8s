@@ -1,0 +1,336 @@
+{
+  "name": "CANDIDAT · W1 · Alertes enrichies",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alertes-CANDIDAT",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d7938ff2-1da2-546b-b75e-308f26afed66",
+      "name": "Webhook Alertmanager",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "d0036ede-c815-51e2-ad07-b9995d383231"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.alerts",
+        "options": {}
+      },
+      "id": "80def083-52d1-5ea9-a7f4-affffafba602",
+      "name": "Séparer les alertes",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// W1 · nœud « Mettre en forme » — une alerte Alertmanager par élément (après « Séparer les alertes »).\n// On ne garde que ce qui sert à la suite, avec des noms français et des dates lisibles.\nconst date = (iso) => (!iso || iso.startsWith('0001') ? '—'\n  : new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }));\n\nreturn $input.all().map(({ json: a }) => {\n  const l = a.labels || {};\n  const an = a.annotations || {};\n  return {\n    json: {\n      statut: a.status,                         // firing ou resolved\n      empreinte: a.fingerprint,                 // même identifiant que l'incident de l'agent\n      alerte: l.alertname,\n      namespace: l.namespace || '-',\n      pod: l.pod || '-',\n      severite: l.severity || 'info',\n      grave: l.severity === 'critical',\n      resume: an.summary || an.description || '',\n      debut: date(a.startsAt),\n      fin: date(a.endsAt),\n    },\n  };\n});\n"
+      },
+      "id": "80f333d9-3cc7-5ed4-a875-336e4405862d",
+      "name": "Mettre en forme",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cc19371a-5fe7-54af-91e1-76b6b5427df4",
+              "leftValue": "={{ $json.statut }}",
+              "rightValue": "firing",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "730ad653-9597-5494-b0c2-cabc1c825d85",
+      "name": "En cours ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 90,
+        "unit": "seconds"
+      },
+      "id": "63523fe4-cbad-55fd-b15a-38cc0865f1d3",
+      "name": "Laisser l'agent diagnostiquer",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "webhookId": "7f0336df-c655-51af-9cd2-8d6d031a487e"
+    },
+    {
+      "parameters": {
+        "url": "http://IP_NOEUD:30880/api/incidents",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "ffb7d769-3c7e-5ee2-95d4-665f84eb61bf",
+      "name": "Incidents de l'agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        200
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// W1 · nœud « Joindre le diagnostic » — associe chaque alerte à l'incident que l'agent du TP1 a ouvert.\n// Entrée : la liste des incidents (GET /api/incidents). Les alertes viennent du nœud « Mettre en forme ».\nconst incidents = $input.all().map((i) => i.json).filter((i) => i.empreinte);\nconst echapper = (t) => String(t ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\n\nreturn $('Mettre en forme').all()\n  .filter(({ json: a }) => a.statut === 'firing')\n  .map(({ json: a }) => {\n    const inc = incidents.find((i) => i.empreinte === a.empreinte);\n    const d = (inc && inc.diagnostic) || {};\n    const etat = inc ? inc.etat : \"pas encore vu par l'agent\";\n    const html = `\n<h2 style=\"color:${a.grave ? '#b42318' : '#b54708'}\">${echapper(a.alerte)} — ${echapper(a.namespace)}/${echapper(a.pod)}</h2>\n<p>${echapper(a.resume)}</p>\n<table cellpadding=\"6\" style=\"border-collapse:collapse\">\n  <tr><td><b>Sévérité</b></td><td>${echapper(a.severite)}</td></tr>\n  <tr><td><b>Début</b></td><td>${echapper(a.debut)}</td></tr>\n  <tr><td><b>État côté agent</b></td><td>${echapper(etat)}</td></tr>\n  <tr><td><b>Cause probable</b></td><td>${echapper(d.cause || '—')}</td></tr>\n  <tr><td><b>Action proposée</b></td><td>${echapper(d.action || '—')}</td></tr>\n</table>\n<p>${echapper(d.explication || '')}</p>\n<p>Validez l'action depuis l'email de l'agent ou la console : http://IP_NOEUD:30881</p>`;\n    return { json: { ...a, etat_agent: etat, cause: d.cause || '', action: d.action || '', html } };\n  });\n"
+      },
+      "id": "5a96065f-450d-5ffb-a00d-d2e87675170b",
+      "name": "Joindre le diagnostic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9771d1aa-d808-5650-a459-0b567212e503",
+              "leftValue": "={{ $json.grave }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2771570a-4931-5cd5-a71b-dd193f7c1873",
+      "name": "Critique ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "astreinte@lab.local",
+        "subject": "=[CRITIQUE] {{ $json.alerte }} sur {{ $json.namespace }}/{{ $json.pod }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "aa574885-ab8f-5d78-bcb6-2cfc9566808d",
+      "name": "Email critique",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "equipe@lab.local",
+        "subject": "=[avertissement] {{ $json.alerte }} sur {{ $json.namespace }}/{{ $json.pod }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "61bbb267-616e-5df6-a294-20aaabe81993",
+      "name": "Email avertissement",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "astreinte@lab.local",
+        "subject": "=[résolue] {{ $json.alerte }} sur {{ $json.namespace }}/{{ $json.pod }}",
+        "emailFormat": "html",
+        "html": "=<p>L'alerte <b>{{ $json.alerte }}</b> sur <code>{{ $json.namespace }}/{{ $json.pod }}</code> est résolue.</p><p>Début : {{ $json.debut }} — fin : {{ $json.fin }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "82fb06de-846c-5a54-b7b0-e03844b30f72",
+      "name": "Email résolue",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        440
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Alertmanager": {
+      "main": [
+        [
+          {
+            "node": "Séparer les alertes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Séparer les alertes": {
+      "main": [
+        [
+          {
+            "node": "Mettre en forme",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mettre en forme": {
+      "main": [
+        [
+          {
+            "node": "En cours ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "En cours ?": {
+      "main": [
+        [
+          {
+            "node": "Laisser l'agent diagnostiquer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email résolue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Laisser l'agent diagnostiquer": {
+      "main": [
+        [
+          {
+            "node": "Incidents de l'agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incidents de l'agent": {
+      "main": [
+        [
+          {
+            "node": "Joindre le diagnostic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Joindre le diagnostic": {
+      "main": [
+        [
+          {
+            "node": "Critique ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critique ?": {
+      "main": [
+        [
+          {
+            "node": "Email critique",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email avertissement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

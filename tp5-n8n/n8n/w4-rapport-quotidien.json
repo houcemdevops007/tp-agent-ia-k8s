@@ -1,0 +1,196 @@
+{
+  "name": "CANDIDAT · W4 · Rapport quotidien des incidents",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "c559c2d9-50c6-5a46-9a3b-9765777aab36",
+      "name": "Chaque matin 8 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://IP_NOEUD:30880/api/incidents",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "bb5cec8d-9e8f-5d71-ad98-936d886cd540",
+      "name": "Incidents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// W4 · nœud « Statistiques » — chiffres des 24 dernières heures, à partir de GET /api/incidents de l'agent.\n// Le nœud HTTP a « Always Output Data » : sans incident, il renvoie un élément vide, qu'on filtre ici.\nconst maintenant = Date.now() / 1000;\nconst incidents = $input.all().map((i) => i.json)\n  .filter((i) => i.empreinte && i.debut > maintenant - 86400)\n  .sort((a, b) => a.debut - b.debut);\n\nconst compter = (cle) => incidents.reduce((acc, i) => ({ ...acc, [i[cle]]: (acc[i[cle]] || 0) + 1 }), {});\nconst resolus = incidents.filter((i) => i.fin > 0);\nconst mttr = resolus.length\n  ? Math.round(resolus.reduce((s, i) => s + (i.fin - i.debut), 0) / resolus.length / 60)\n  : null;\nconst lignes = incidents.map((i) => `- ${i.alerte} sur ${i.namespace}/${i.pod} : ${i.etat}, `\n  + `cause « ${(i.diagnostic || {}).cause || '?'} », action ${i.action_appliquee || 'aucune'}`).join('\\n');\n\nreturn [{\n  json: {\n    total: incidents.length,\n    par_etat: compter('etat'),\n    par_alerte: compter('alerte'),\n    resolus: resolus.length,\n    actions_appliquees: incidents.filter((i) => i.action_appliquee).length,\n    mttr_min: mttr,\n    lignes: lignes || '(aucun incident)',\n  },\n}];\n"
+      },
+      "id": "54dcae28-4ee5-5ea5-b6a2-beddd0555f0a",
+      "name": "Statistiques",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Voici les incidents Kubernetes des dernières 24 heures ({{ $json.total }} au total, temps moyen de résolution : {{ $json.mttr_min ?? 'inconnu' }} min) :\n{{ $json.lignes }}\n\nRédige pour l'équipe d'exploitation un résumé en français de 5 lignes maximum : tendance, pod ou alerte le plus touché, une recommandation concrète. N'invente aucun fait absent de la liste. S'il n'y a aucun incident, dis-le en une phrase."
+      },
+      "id": "d57ccb4b-99be-58b3-a3a6-826ef5d1f8a3",
+      "name": "Résumé par le LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "4dbe48da-160b-5818-9dd6-3b6fde013b31",
+      "name": "Ollama",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        660,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// W4 · nœud « Mettre en page » — assemble l'email : chiffres calculés + résumé rédigé par le LLM.\nconst s = $('Statistiques').first().json;\nconst resume = ($input.first().json.text || '').trim();\nconst echapper = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst tableau = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])\n  .map(([k, v]) => `<tr><td>${echapper(k)}</td><td align=\"right\">${v}</td></tr>`).join('') || '<tr><td>—</td><td></td></tr>';\nconst jour = new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' });\n\nconst html = `\n<h2>Incidents Kubernetes — ${jour}</h2>\n<p><b>${s.total}</b> incident(s) en 24 h · <b>${s.resolus}</b> résolu(s) · <b>${s.actions_appliquees}</b> action(s) appliquée(s)\n · temps moyen de résolution : <b>${s.mttr_min ?? '—'}</b> min</p>\n<h3>Résumé (rédigé par le LLM, à relire)</h3>\n<p>${echapper(resume).replace(/\\n/g, '<br>')}</p>\n<h3>Par alerte</h3><table cellpadding=\"4\">${tableau(s.par_alerte)}</table>\n<h3>Par état</h3><table cellpadding=\"4\">${tableau(s.par_etat)}</table>\n<p>Console : http://IP_NOEUD:30881</p>`;\n\nreturn [{ json: { sujet: `Rapport incidents du ${jour} : ${s.total} incident(s)`, html } }];\n"
+      },
+      "id": "e8e1efe7-0418-51d6-9692-be7d9578fc41",
+      "name": "Mettre en page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "equipe@lab.local",
+        "subject": "={{ $json.sujet }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a4cfa09a-9861-5dd4-9f01-215e77d10eb3",
+      "name": "Envoyer le rapport",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Chaque matin 8 h": {
+      "main": [
+        [
+          {
+            "node": "Incidents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incidents": {
+      "main": [
+        [
+          {
+            "node": "Statistiques",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statistiques": {
+      "main": [
+        [
+          {
+            "node": "Résumé par le LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Résumé par le LLM": {
+      "main": [
+        [
+          {
+            "node": "Mettre en page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mettre en page": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Résumé par le LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,149 @@
+{
+  "name": "CANDIDAT · W2 · Agent d'astreinte (MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "title": "Astreinte Kubernetes — CANDIDAT",
+          "subtitle": "Posez une question sur le cluster"
+        }
+      },
+      "id": "2f39f4fd-187d-544e-98e9-aed359f4e866",
+      "name": "Discussion",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "f0618c2c-0a10-5be6-a054-eb2c1e53efa3"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "Tu es l'assistant d'astreinte Kubernetes de CANDIDAT. Tu enquêtes UNIQUEMENT avec les outils fournis, dans le namespace demo sauf demande contraire. Commence par lister les pods en erreur, puis décris le pod, lis ses logs et les événements. Cite les faits qui prouvent ta conclusion. Tu ne modifies rien : si une correction est nécessaire, propose-la en une commande kubectl. Réponds en français, en 8 lignes maximum.",
+          "maxIterations": 8
+        }
+      },
+      "id": "79e71816-fbaf-59ee-a1a1-db2c85624c00",
+      "name": "Agent d'astreinte",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "4dbe48da-160b-5818-9dd6-3b6fde013b31",
+      "name": "Ollama",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        120,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 6
+      },
+      "id": "369839ba-3701-554c-8534-9653a04df3fd",
+      "name": "Mémoire",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        300,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "http://IP_NOEUD:30882/mcp",
+        "serverTransport": "httpStreamable",
+        "include": "selected",
+        "includeTools": [
+          "lister_pods_en_erreur",
+          "decrire_pod",
+          "logs_pod",
+          "evenements_namespace",
+          "historique_deployment",
+          "alertes_actives",
+          "requete_prometheus",
+          "chercher_runbook"
+        ]
+      },
+      "id": "ecc95879-a12d-58f3-9285-e09668df47ce",
+      "name": "Serveur MCP du cluster",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        540
+      ]
+    }
+  ],
+  "connections": {
+    "Discussion": {
+      "main": [
+        [
+          {
+            "node": "Agent d'astreinte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent d'astreinte",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mémoire": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent d'astreinte",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Serveur MCP du cluster": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent d'astreinte",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

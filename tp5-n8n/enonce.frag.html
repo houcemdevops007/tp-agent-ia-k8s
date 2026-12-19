@@ -1,0 +1,204 @@
+<header class="tete"><div class="cadre">
+<small>Formation IA agentique · TP final</small>
+<h1>TP5 — Automatiser l'exploitation avec n8n</h1>
+<p>Les TP précédents ont construit des briques : un agent qui diagnostique, un serveur MCP, une base de runbooks, des pipelines MLOps. n8n les relie en workflows visuels : alertes enrichies et routées, assistant d'astreinte en discussion, promotion de modèle soumise à une approbation humaine, rapport quotidien rédigé par le LLM. On ne réécrit rien : chaque workflow appelle les API déjà en place.</p>
+<div class="meta"><span>Durée <b>½ à 1 journée</b></span><span>Prérequis <b>TP1 à TP4</b></span><span>Outils <b>n8n · Alertmanager · MCP · Argo Workflows · MLflow · Ollama</b></span></div>
+</div></header>
+
+<nav class="sommaire" aria-label="Sommaire"><div class="page">
+<a href="formation.html">↖ Formation</a><a href="#s0">0 · n8n</a><a href="#s1">1 · Préparer</a><a href="#s2">2 · Alertes</a><a href="#s3">3 · Assistant MCP</a><a href="#s4">4 · MLOps</a><a href="#s5">5 · Rapport</a><a href="#s6">6 · Exploiter</a><a href="#s7">7 · Défis</a>
+<span class="avancement" id="avancement">0 étape faite</span>
+</div></nav>
+
+<main class="page">
+
+<h2 id="s0"><span class="n">0</span>Workflow ou agent ?</h2>
+<p>Un <b>agent</b> décide lui-même de la suite : quel outil appeler, quand s'arrêter. Un <b>workflow</b> suit un chemin écrit d'avance, avec des conditions. En exploitation, on combine les deux : le workflow porte ce qui doit être prévisible (qui reçoit quoi, quand, avec quelle approbation), et l'agent n'intervient qu'aux étapes où il faut raisonner. n8n fait les deux : des nœuds classiques (HTTP, conditions, email, planification) et des nœuds IA (agent, chaîne LLM, outils MCP).</p>
+<div class="schema"><pre>                         VM outils partagés : n8n (5678) · MLflow (5000) · Langfuse (3000)
+                                            │
+  W1 Alertmanager ──webhook──► n8n ──► attend le diagnostic de l'agent (GET :30880/api/incidents)
+                                     └─► email critique / avertissement / résolue (SMTP Mailpit :30826)
+  W2 discussion n8n ──► Agent n8n + Ollama ──► outils du serveur MCP (:30882/mcp, lecture seule)
+  W3 lundi 7 h ──► Argo : evaluation-agent ──► attend la fin ──► classement MLflow
+                    └─► email « Promouvoir ? » ──oui──► Argo : promotion-agent ──► ConfigurationAgent
+  W4 chaque matin ──► incidents des 24 h ──► statistiques (code) + résumé (LLM) ──► email à l'équipe</pre></div>
+<table>
+<tr><th></th><th>LangGraph (TP2)</th><th>n8n (ce TP)</th></tr>
+<tr><td>Forme</td><td>Code Python, versionné avec l'application</td><td>Workflows visuels, stockés dans n8n (exportables en JSON)</td></tr>
+<tr><td>Pour qui</td><td>Développeurs</td><td>Toute l'équipe d'exploitation</td></tr>
+<tr><td>Point fort</td><td>Contrôle fin du graphe, tests unitaires, traces Langfuse</td><td>Intégrations prêtes (email, Slack, GitLab…), planification, attente d'une approbation, historique des exécutions</td></tr>
+<tr><td>Point faible</td><td>Chaque intégration est à coder</td><td>Logique complexe difficile à tester ; dépend d'une instance n8n</td></tr>
+</table>
+
+<h2 id="s1"><span class="n">1</span>Préparer</h2>
+<div class="note"><b>Formateur.</b> Sur la VM outils : <code>./06-n8n.sh</code> démarre n8n (PostgreSQL dédié, port 5678). Créez le compte propriétaire, puis une clé d'API (Settings → n8n API) et lancez <code>N8N_API_KEY=… ./07-n8n-candidats.sh candidats.txt</code> : chaque candidat reçoit un lien d'invitation dans sa fiche. Les chemins de webhook sont communs à toute l'instance : chaque candidat préfixe les siens par son identifiant.</div>
+<label class="etape"><input type="checkbox"><span>Créer son compte n8n</span></label>
+<p>Ouvrez le lien d'invitation de votre fiche, choisissez un mot de passe, puis vérifiez que vous voyez l'interface (<code>http://IP_VM_OUTILS:5678</code>).</p>
+<label class="etape"><input type="checkbox"><span>Ouvrir les ports dont n8n a besoin</span></label>
+<p>n8n tourne hors du cluster : il joint vos services par l'IP d'un nœud. L'agent (30880), le serveur MCP (30882) et Argo (30746) sont déjà exposés. Il manque le SMTP de Mailpit, interne jusqu'ici.</p>
+<div class="bloc"><pre><code>export CANDIDAT=prenom-nom                 # votre identifiant (fiche)
+export IP_NOEUD=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+export IP_VM_OUTILS=172.16.x.x             # fiche du formateur
+kubectl apply -f tp5-n8n/manifests/mailpit-smtp.yaml
+# depuis la VM outils (ou votre poste) : tout doit répondre
+curl -s http://$IP_NOEUD:30880/sante; echo
+curl -s -o /dev/null -w "argo %{http_code}\n" http://$IP_NOEUD:30746/api/v1/info
+nc -zv $IP_NOEUD 30826</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Passer le serveur MCP en mode sans état</span></label>
+<p>Le client MCP de n8n ouvre une session à chaque exécution et peut la perdre entre deux appels (erreur <code>Session not found</code>). En mode sans état, chaque requête MCP se suffit à elle-même.</p>
+<div class="bloc"><pre><code>kubectl -n agent-ia set env deploy/mcp-k8s MCP_SANS_ETAT=true
+kubectl -n agent-ia rollout status deploy/mcp-k8s</code></pre></div>
+<div class="question"><b>Question.</b> En mode sans état, que deviennent les outils d'écriture du TP2 (<code>redemarrer_deployment</code>…) ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Ils ne peuvent plus demander de confirmation : l'élicitation a besoin d'une session pour renvoyer la question au client. Le code du TP2 refuse alors d'agir et répond « NON APPLIQUÉ ». C'est le comportement voulu : sans confirmation possible, aucune écriture. Dans n8n, l'approbation humaine se fera par un nœud du workflow (partie 4), pas par MCP.</p></details>
+<label class="etape"><input type="checkbox"><span>Créer les identifiants dans n8n</span></label>
+<p>Les identifiants (Credentials) sont chiffrés dans la base de n8n ; les workflows n'y font que référence. Menu <b>Create → Credential</b> :</p>
+<table>
+<tr><th>Type</th><th>Nom</th><th>Réglages</th></tr>
+<tr><td>SMTP</td><td>Mailpit CANDIDAT</td><td>Host <code>IP_NOEUD</code>, port <code>30826</code>, SSL/TLS désactivé, utilisateur et mot de passe vides</td></tr>
+<tr><td>Ollama</td><td>Ollama du lab</td><td>Base URL <code>http://172.16.3.60:11434</code></td></tr>
+</table>
+<p>Les identifiants sont privés : les autres candidats ne les voient pas, même sur la même instance.</p>
+<label class="etape"><input type="checkbox"><span>Préparer les workflows à importer</span></label>
+<div class="bloc"><pre><code>mkdir -p /tmp/n8n-$CANDIDAT
+for f in tp5-n8n/n8n/w*.json; do
+  sed -e "s#CANDIDAT#$CANDIDAT#g" -e "s#IP_NOEUD#$IP_NOEUD#g" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#g" $f > /tmp/n8n-$CANDIDAT/$(basename $f)
+done
+ls /tmp/n8n-$CANDIDAT</code></pre></div>
+<p>Pour importer : <b>Create → Workflow</b>, menu <b>⋯ → Import from File</b>. Après l'import, ouvrez chaque nœud Email, Ollama ou Agent marqué d'un avertissement et choisissez vos identifiants. Le W1 se construit d'abord à la main ; son fichier sert de corrigé.</p>
+
+<h2 id="s2"><span class="n">2</span>W1 — Alertes enrichies et routées</h2>
+<p>Alertmanager envoie déjà deux choses : les alertes à l'agent et un email « brut ». Ce workflow reçoit les mêmes alertes, attend que l'agent ait diagnostiqué, puis envoie un email qui contient le diagnostic, routé selon la sévérité.</p>
+<label class="etape"><input type="checkbox"><span>Construire le workflow nœud par nœud</span></label>
+<table>
+<tr><th>Nœud</th><th>Type</th><th>Réglages</th></tr>
+<tr><td>Webhook Alertmanager</td><td>Webhook</td><td>POST, chemin <code>alertes-CANDIDAT</code>, Respond : Immediately</td></tr>
+<tr><td>Séparer les alertes</td><td>Split Out</td><td>Champ <code>body.alerts</code> : un élément par alerte</td></tr>
+<tr><td>Mettre en forme</td><td>Code</td><td>Code de <code>tp5-n8n/n8n/code/w1-mettre-en-forme.js</code></td></tr>
+<tr><td>En cours ?</td><td>If</td><td><code>{{ $json.statut }}</code> est égal à <code>firing</code></td></tr>
+<tr><td>Laisser l'agent diagnostiquer</td><td>Wait</td><td>90 secondes (branche vraie)</td></tr>
+<tr><td>Incidents de l'agent</td><td>HTTP Request</td><td>GET <code>http://IP_NOEUD:30880/api/incidents</code> ; Settings : <b>Execute Once</b> et <b>Always Output Data</b></td></tr>
+<tr><td>Joindre le diagnostic</td><td>Code</td><td><code>w1-joindre-diagnostic.js</code> : retrouve l'incident par l'empreinte de l'alerte</td></tr>
+<tr><td>Critique ?</td><td>If</td><td><code>{{ $json.grave }}</code> est vrai (booléen)</td></tr>
+<tr><td>Email critique / avertissement</td><td>Send Email</td><td>De <code>n8n-CANDIDAT@lab.local</code>, à <code>astreinte@lab.local</code> ou <code>equipe@lab.local</code>, format HTML, corps <code>{{ $json.html }}</code></td></tr>
+<tr><td>Email résolue</td><td>Send Email</td><td>Branche fausse de « En cours ? »</td></tr>
+</table>
+<div class="note"><b>Pourquoi Execute Once.</b> Un nœud s'exécute une fois par élément reçu. Avec trois alertes, l'appel HTTP serait fait trois fois et renverrait trois fois la liste. Avec Execute Once, la liste arrive une seule fois et le nœud Code retrouve les alertes avec <code>$('Mettre en forme').all()</code>.</div>
+<label class="etape"><input type="checkbox"><span>Tester avec une alerte simulée</span></label>
+<p>Cliquez <b>Listen for test event</b> sur le Webhook, puis envoyez une alerte au format Alertmanager :</p>
+<div class="bloc"><pre><code>curl -s -X POST http://$IP_VM_OUTILS:5678/webhook-test/alertes-$CANDIDAT -H 'Content-Type: application/json' -d '{
+  "status": "firing", "alerts": [{"status": "firing", "fingerprint": "test1", "startsAt": "2026-12-19T08:00:00Z",
+  "endsAt": "0001-01-01T00:00:00Z", "labels": {"alertname": "PodCrashLoop", "namespace": "demo", "pod": "test",
+  "severity": "critical"}, "annotations": {"summary": "Test depuis curl"}}]}'</code></pre></div>
+<p>Chaque nœud affiche ses données d'entrée et de sortie. L'email arrive dans Mailpit (<code>http://IP_NOEUD:30825</code>) avec « pas encore vu par l'agent » : normal, l'agent n'a jamais reçu cette alerte.</p>
+<label class="etape"><input type="checkbox"><span>Brancher Alertmanager et activer</span></label>
+<div class="bloc"><pre><code>sed -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" -e "s#CANDIDAT#$CANDIDAT#" tp5-n8n/manifests/alertmanager-n8n-values.yaml > /tmp/am-n8n.yaml
+helm upgrade monitoring prometheus-community/kube-prometheus-stack -n monitoring \
+  -f manifests/01-prometheus-values.yaml -f /tmp/am-n8n.yaml
+kubectl apply -f manifests/scenarios/03-api-commandes.yaml     # une vraie panne</code></pre></div>
+<p>Activez le workflow (interrupteur <b>Active</b> en haut) : l'URL de production <code>/webhook/…</code> remplace l'URL de test <code>/webhook-test/…</code>. Après quelques minutes, Mailpit contient trois emails pour la même panne : le brut d'Alertmanager, celui de l'agent et celui de n8n, qui reprend le diagnostic. L'onglet <b>Executions</b> de n8n garde chaque passage.</p>
+<div class="question"><b>Question.</b> Toutes les règles du TP1 sont <code>critical</code>. Comment tester la branche « avertissement » sans toucher au workflow ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Avec la console du TP1 : déclarez une <code>RegleAlerte</code> de sévérité <code>warning</code> (par exemple les redémarrages fréquents avec un seuil bas). L'opérateur crée la PrometheusRule, l'alerte arrive dans n8n avec <code>severity=warning</code> et part vers <code>equipe@lab.local</code>. Le routage reste dans le workflow, les règles restent dans le cluster.</p></details>
+<div class="question"><b>Question.</b> Le Wait de 90 secondes est un pari sur la durée du diagnostic. Quelle meilleure solution ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Interroger l'agent en boucle jusqu'à ce que l'incident quitte l'état <code>en_analyse</code>, avec un nombre maximal de tentatives (le même motif qu'en partie 4). Ou inverser le sens : l'agent appelle un webhook n8n quand son diagnostic est prêt. C'est plus réactif, mais il faut modifier l'agent.</p></details>
+
+<h2 id="s3"><span class="n">3</span>W2 — Assistant d'astreinte branché sur MCP</h2>
+<p>Le même serveur MCP que le TP2, utilisé cette fois par un agent n8n : l'équipe pose ses questions dans une fenêtre de discussion, l'agent enquête avec les outils du cluster.</p>
+<label class="etape"><input type="checkbox"><span>Importer et comprendre le workflow</span></label>
+<p>Importez <code>w2-agent-mcp.json</code>. Le nœud <b>AI Agent</b> reçoit trois sous-nœuds :</p>
+<table>
+<tr><th>Sous-nœud</th><th>Rôle</th><th>Équivalent TP2</th></tr>
+<tr><td>Ollama (Chat Model)</td><td><code>qwen2.5:7b</code>, température 0,1</td><td><code>ChatOllama</code></td></tr>
+<tr><td>Mémoire (Window Buffer)</td><td>Garde les 6 derniers échanges de la discussion</td><td>L'état <code>MessagesState</code></td></tr>
+<tr><td>Serveur MCP du cluster (MCP Client Tool)</td><td>HTTP Streamable sur <code>http://IP_NOEUD:30882/mcp</code>, outils <b>sélectionnés</b> : lecture seule</td><td><code>load_mcp_tools</code> filtré sur <code>readOnlyHint</code></td></tr>
+</table>
+<p>La boucle ReAct est dans le nœud AI Agent : il appelle le modèle, exécute l'outil demandé, renvoie le résultat, et recommence jusqu'à la réponse finale (8 tours au plus).</p>
+<label class="etape"><input type="checkbox"><span>Discuter avec l'assistant</span></label>
+<p>Cliquez <b>Open chat</b> et essayez :</p>
+<ul>
+<li>« Quels pods sont en erreur dans demo ? »</li>
+<li>« Pourquoi api-commandes redémarre ? Que proposes-tu ? »</li>
+<li>« Y a-t-il un runbook pour ce cas ? » (outil <code>chercher_runbook</code> du TP3)</li>
+<li>« Redémarre le deployment web. » L'agent n'a pas cet outil : il doit le dire et proposer une commande.</li>
+</ul>
+<p>Dans la vue de l'exécution, chaque appel d'outil apparaît avec ses arguments et son résultat, comme les traces Langfuse du TP2.</p>
+<div class="question"><b>Question.</b> Vous ajoutez <code>redemarrer_deployment</code> à la liste des outils sélectionnés. Que se passe-t-il, et pourquoi est-ce rassurant ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Si le serveur a <code>MCP_ECRITURE=true</code>, l'outil apparaît, mais son appel répond « NON APPLIQUÉ » : en mode sans état, la confirmation est impossible. La sécurité est dans le serveur, pas dans la bonne volonté du client. Ne comptez pas sur la liste d'outils côté n8n : n'importe quel client peut la modifier.</p></details>
+<div class="question"><b>Question.</b> Rendez la discussion publique (option <b>Make Chat Publicly Available</b>). Quel risque ?</div>
+<details class="reponse"><summary>Réponse</summary><p>N'importe qui sur le réseau peut interroger votre cluster : logs, événements, métriques, qui contiennent parfois des secrets ou des données personnelles. Et chaque question consomme Ollama, partagé par la classe. Si vous l'ouvrez, protégez-la (authentification basique de n8n au minimum) et limitez les outils.</p></details>
+
+<h2 id="s4"><span class="n">4</span>W3 — Évaluation hebdomadaire et promotion approuvée</h2>
+<p>Au TP4, la promotion était automatique dès que le seuil était atteint. Ici, n8n lance l'évaluation, attend la fin, résume le classement MLflow et demande l'accord d'un humain avant de promouvoir.</p>
+<label class="etape"><input type="checkbox"><span>Installer le WorkflowTemplate de promotion</span></label>
+<p><code>promotion-agent</code> ne refait pas l'évaluation : il reprend les runs MLflow d'un workflow déjà terminé et appelle l'étape <code>choisir</code> du TP4 avec la promotion activée. Les garde-fous restent : seuil et comparaison au champion.</p>
+<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:1.0
+sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" tp5-n8n/workflows/promotion-agent.yaml | kubectl apply -f -
+argo template list -n mlops</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Lire le workflow</span></label>
+<table>
+<tr><th>Nœud</th><th>Appel</th></tr>
+<tr><td>Lancer l'évaluation</td><td><code>POST /api/v1/workflows/mlops/submit</code> : <code>resourceKind: WorkflowTemplate</code>, <code>resourceName: evaluation-agent</code>, <code>promouvoir=false</code></td></tr>
+<tr><td>Attendre → État du workflow → Terminé ?</td><td>Boucle : toutes les 60 s, <code>GET /api/v1/workflows/mlops/&lt;nom&gt;</code>, jusqu'à <code>Succeeded</code>, <code>Failed</code> ou <code>Error</code></td></tr>
+<tr><td>Expérience MLflow → Runs de l'évaluation</td><td>API REST de MLflow : <code>experiments/get-by-name</code>, puis <code>runs/search</code> filtré sur <code>tags.workflow</code></td></tr>
+<tr><td>Classement</td><td>Code : <code>w3-classement.js</code></td></tr>
+<tr><td>Demander l'approbation</td><td>Send Email en mode <b>Send and Wait for Response</b> : boutons Promouvoir / Refuser, attente 24 h au plus</td></tr>
+<tr><td>Lancer la promotion</td><td><code>POST …/submit</code> de <code>promotion-agent</code> avec <code>evaluation=&lt;nom&gt;</code></td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>Exécuter avec le déclencheur manuel</span></label>
+<p>Cliquez <b>Test workflow</b>. Suivez le pipeline dans Argo (<code>http://IP_NOEUD:30746</code>) : il porte le label <code>declencheur=n8n</code>. À la fin, un email « Promouvoir … ? » arrive dans Mailpit. Pendant ce temps, l'exécution n8n est <b>en attente</b> : elle ne consomme rien, et reprend au clic.</p>
+<div class="bloc"><pre><code># après le clic sur « Promouvoir »
+argo list -n mlops -l declencheur=n8n
+argo logs -n mlops @latest
+kubectl -n agent-ia get confagent agent -o jsonpath='{.spec.modele} | {.spec.consignes}'; echo</code></pre></div>
+<div class="note"><b>Le lien d'approbation</b> pointe vers <code>http://IP_VM_OUTILS:5678/webhook-waiting/…</code>, construit à partir de <code>WEBHOOK_URL</code> de la VM. Si le lien ouvre <code>localhost</code>, cette variable est mal réglée sur la VM.</div>
+<div class="question"><b>Question.</b> Le formateur clique « Promouvoir », mais la configuration de l'agent ne change pas. Pourquoi est-ce possible et normal ?</div>
+<details class="reponse"><summary>Réponse</summary><p>L'approbation autorise la promotion, elle ne la force pas : <code>choisir_meilleure</code> vérifie encore le seuil et la comparaison au champion. Si la meilleure configuration n'est pas strictement meilleure que celle en place, rien ne change et le journal du workflow le dit. Le contrôle humain s'ajoute aux portes de qualité, il ne les remplace pas.</p></details>
+<div class="question"><b>Question.</b> L'API d'Argo est ouverte sans authentification (<code>authModes: [server]</code> au TP4). Qu'est-ce que cela permet depuis n8n, et en production ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Tout client du réseau peut lancer n'importe quel template du namespace <code>mlops</code>, dont <code>promotion-agent</code> : l'approbation de n8n se contourne en un <code>curl</code>. En production : mode <code>client</code> avec un jeton de compte de service limité à <code>submit</code> sur ce namespace, stocké dans un identifiant n8n (Header Auth), et l'API Argo non exposée hors du réseau d'administration.</p></details>
+
+<h2 id="s5"><span class="n">5</span>W4 — Rapport quotidien rédigé par le LLM</h2>
+<label class="etape"><input type="checkbox"><span>Importer et exécuter</span></label>
+<p>Importez <code>w4-rapport-quotidien.json</code>, choisissez vos identifiants, cliquez <b>Test workflow</b>.</p>
+<table>
+<tr><th>Nœud</th><th>Qui fait quoi</th></tr>
+<tr><td>Incidents</td><td><code>GET /api/incidents</code> de l'agent ; Always Output Data pour continuer même sans incident</td></tr>
+<tr><td>Statistiques</td><td>Code (<code>w4-statistiques.js</code>) : nombre, répartition, temps moyen de résolution. <b>Le calcul n'est pas confié au LLM.</b></td></tr>
+<tr><td>Résumé par le LLM</td><td>Basic LLM Chain + Ollama : cinq lignes à partir des chiffres et de la liste</td></tr>
+<tr><td>Mettre en page → Envoyer</td><td>Email HTML : chiffres, résumé, tableaux</td></tr>
+</table>
+<div class="question"><b>Question.</b> Pourquoi ne pas envoyer simplement la liste brute au LLM et lui demander tout le rapport, chiffres compris ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Un modèle de langage calcule mal et peut inventer : un « 7 incidents » faux dans un rapport ruine la confiance dans tout le reste. Le code donne des chiffres exacts et reproductibles ; le LLM n'écrit que ce qu'il fait bien, une synthèse en langage naturel, et le rapport le signale comme « à relire ». C'est la même séparation qu'au TP1 : le LLM propose, le code vérifie.</p></details>
+<label class="etape"><input type="checkbox"><span>Activer la planification</span></label>
+<p>Activez le workflow : il part du lundi au vendredi à 8 h, heure de Paris (<code>GENERIC_TIMEZONE</code> de la VM et réglage du workflow). Pour le vérifier tout de suite, passez temporairement l'expression cron à <code>*/5 * * * *</code>, puis remettez-la.</p>
+
+<h2 id="s6"><span class="n">6</span>Exploiter n8n comme un service de production</h2>
+<label class="etape"><input type="checkbox"><span>Créer un workflow d'erreur</span></label>
+<p>Un workflow planifié qui échoue en silence est pire que pas de workflow. Créez <code>CANDIDAT · Erreurs</code> : nœud <b>Error Trigger</b> → <b>Send Email</b> avec <code>{{ $json.workflow.name }}</code>, <code>{{ $json.execution.error.message }}</code> et <code>{{ $json.execution.url }}</code>. Dans les réglages de W1, W3 et W4 (<b>⋯ → Settings → Error Workflow</b>), choisissez-le. Testez en arrêtant l'agent : <code>kubectl -n agent-ia scale deploy/agent-ia --replicas=0</code>, lancez W4, puis remettez une réplique.</p>
+<label class="etape"><input type="checkbox"><span>Versionner ses workflows dans Git</span></label>
+<p>Un workflow modifié dans l'interface n'a pas d'historique Git. Exportez-les (<b>⋯ → Download</b>) dans votre dépôt, en remplaçant les valeurs propres à votre lab par les marqueurs (<code>IP_NOEUD</code>, <code>CANDIDAT</code>…) pour qu'ils restent réimportables ailleurs. Les identifiants ne sont jamais dans l'export : seulement leur nom et leur identifiant interne.</p>
+<table>
+<tr><th>Point</th><th>Bonne pratique</th></tr>
+<tr><td>Secrets</td><td>Toujours dans les Credentials (chiffrés par <code>N8N_ENCRYPTION_KEY</code>), jamais dans un nœud Code ou une URL</td></tr>
+<tr><td>Webhooks</td><td>Chemin non devinable ou authentification (Header Auth) ; n8n est joignable par tout le réseau du lab</td></tr>
+<tr><td>Exécutions</td><td>Conservées 14 jours sur la VM (<code>EXECUTIONS_DATA_MAX_AGE</code>) : elles contiennent les données traitées, logs compris</td></tr>
+<tr><td>Code</td><td>Garder la logique testable dans des fichiers <code>.js</code> (ici <code>tp5-n8n/n8n/code/</code>, testés par <code>pytest tp5-n8n/tests</code>)</td></tr>
+</table>
+
+<h2 id="s7"><span class="n">7</span>Défis</h2>
+<ol>
+<li><b>Post-mortem automatique (W5).</b> Toutes les 15 minutes, récupérer les incidents passés à <code>resolu</code> depuis la dernière exécution (mémorisez la date avec <code>$getWorkflowStaticData('global')</code>). Pour chacun, faire rédiger un post-mortem au format des fichiers <code>pm-*.md</code> du TP3 par une chaîne LLM, le committer dans le dépôt des runbooks avec le nœud GitLab, puis relancer le Job d'indexation du TP3 : le prochain diagnostic profite de l'incident d'aujourd'hui.</li>
+<li><b>Boucle au lieu du Wait.</b> Dans W1, remplacer le Wait fixe par une boucle qui interroge l'agent toutes les 15 secondes, 8 fois au plus, jusqu'à ce que l'incident quitte <code>en_analyse</code>.</li>
+<li><b>n8n comme serveur MCP.</b> Créer un workflow avec le nœud <b>MCP Server Trigger</b> qui expose « lancer l'évaluation de l'agent » (W3 en sous-workflow). Le brancher dans Claude Desktop ou VS Code comme au TP2 : vos workflows deviennent des outils pour d'autres agents.</li>
+<li><b>Discussion d'équipe.</b> Remplacer les emails de W1 par Slack, Teams ou Mattermost, avec un bouton qui ouvre la console du TP1 sur l'incident.</li>
+<li><b>Observabilité.</b> Faire tracer les appels LLM de W2 et W4 dans Langfuse (projet de votre fiche) via son API d'ingestion, pour les comparer aux traces de l'agent LangGraph.</li>
+</ol>
+
+<h2>À rendre</h2>
+<ul>
+<li>Les exports JSON de vos workflows (marqueurs remplacés) dans votre dépôt.</li>
+<li>Une capture de Mailpit avec les trois emails d'une même panne : Alertmanager, agent, n8n.</li>
+<li>Une discussion W2 où l'agent trouve la cause d'une panne avec au moins trois outils MCP.</li>
+<li>L'exécution W3 approuvée et le workflow <code>promotion-agent</code> correspondant dans Argo.</li>
+<li>Le rapport W4 reçu, et une exécution du workflow d'erreur.</li>
+</ul>
+<p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
+</main>

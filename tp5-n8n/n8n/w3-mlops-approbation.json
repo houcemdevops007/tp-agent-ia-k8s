@@ -1,0 +1,468 @@
+{
+  "name": "CANDIDAT · W3 · Évaluation et promotion approuvée",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "27c7fc11-68c7-5b22-ac04-cfc37e24f950",
+      "name": "Chaque lundi 7 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "722eac05-0aff-5727-acd0-481e31a1ea16",
+      "name": "Lancer à la main",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://IP_NOEUD:30746/api/v1/workflows/mlops/submit",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"namespace\": \"mlops\",\n  \"resourceKind\": \"WorkflowTemplate\",\n  \"resourceName\": \"evaluation-agent\",\n  \"submitOptions\": {\n    \"parameters\": [\n      \"promouvoir=false\"\n    ],\n    \"labels\": \"declencheur=n8n\"\n  }\n}",
+        "options": {}
+      },
+      "id": "25c5e21c-42be-50e2-aa10-10b2ab8a2d97",
+      "name": "Lancer l'évaluation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "id": "888569e0-8cc5-5465-aef0-d353bd4cf4f4",
+      "name": "Attendre",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        300
+      ],
+      "webhookId": "bfc3aa32-30f0-572f-90d1-78307d02a15f"
+    },
+    {
+      "parameters": {
+        "url": "=http://IP_NOEUD:30746/api/v1/workflows/mlops/{{ $('Lancer l\\'évaluation').first().json.metadata.name }}",
+        "options": {}
+      },
+      "id": "b826d1f7-3b92-552e-8780-fdf03e796dfd",
+      "name": "État du workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dd0f5a59-2911-5331-a706-2ad2466f44b4",
+              "leftValue": "={{ ['Succeeded', 'Failed', 'Error'].includes($json.status.phase) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "33e87ac2-ae0c-5d81-b436-28b434c94f3c",
+      "name": "Terminé ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e21c6543-5623-52da-b53a-69cbab68e132",
+              "leftValue": "={{ $json.status.phase }}",
+              "rightValue": "Succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "99497a60-958c-5c97-840b-2084e38fd8c4",
+      "name": "Réussi ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://IP_VM_OUTILS:5000/api/2.0/mlflow/experiments/get-by-name",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "experiment_name",
+              "value": "tp4-CANDIDAT"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f37006cb-9b8e-5b26-a353-72c9e0c65876",
+      "name": "Expérience MLflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://IP_VM_OUTILS:5000/api/2.0/mlflow/runs/search",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ experiment_ids: [$json.experiment.experiment_id], filter: \"tags.workflow = '\" + $('État du workflow').last().json.metadata.name + \"'\", order_by: ['metrics.taux_action_correcte DESC', 'metrics.duree_moyenne_s ASC'], max_results: 50 }) }}",
+        "options": {}
+      },
+      "id": "a2aca1e9-dda1-5175-bdd5-389890800fe4",
+      "name": "Runs de l'évaluation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// W3 · nœud « Classement » — résume les runs MLflow d'une évaluation pour la demande d'approbation.\n// Entrée : réponse de POST /api/2.0/mlflow/runs/search, déjà triée (meilleur taux, puis plus rapide).\nconst valeurs = (liste) => Object.fromEntries((liste || []).map((x) => [x.key, x.value]));\nconst runs = ($input.first().json.runs || []).map((r) => {\n  const m = valeurs(r.data.metrics);\n  const p = valeurs(r.data.params);\n  const t = valeurs(r.data.tags);\n  return {\n    run_id: r.info.run_id,\n    modele: p.modele || '?',\n    variante: t.variante || p.variante || '?',\n    taux: Number(m.taux_action_correcte ?? 0),\n    duree: Number(m.duree_moyenne_s ?? 0),\n    champion: t.champion === 'oui',\n  };\n});\nif (!runs.length) {\n  throw new Error(\"Aucun run MLflow pour ce workflow : vérifiez l'expérience tp4-CANDIDAT et le tag workflow\");\n}\nconst meilleure = runs[0];\nconst champion = runs.find((r) => r.champion) || null;\nconst lignes = runs.map((r) => `${r.modele} / ${r.variante} : ${(r.taux * 100).toFixed(0)} % en ${r.duree.toFixed(1)} s`);\nconst texte = [\n  `Évaluation ${$('État du workflow').last().json.metadata.name}`,\n  '',\n  ...lignes,\n  '',\n  `Meilleure : ${meilleure.modele} / ${meilleure.variante} (${(meilleure.taux * 100).toFixed(0)} %).`,\n  'La promotion ne se fera que si elle atteint le seuil (80 %) et bat le champion actuel.',\n  'Détail dans MLflow : http://IP_VM_OUTILS:5000',\n].join('\\n');\nreturn [{ json: { meilleure, champion, runs, texte } }];\n"
+      },
+      "id": "ee7eeaf5-eafd-5c45-b9d0-42fd6a213ff9",
+      "name": "Classement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "formateur@lab.local",
+        "subject": "=Promouvoir {{ $json.meilleure.modele }} / {{ $json.meilleure.variante }} ({{ $json.meilleure.taux }}) ?",
+        "message": "={{ $json.texte }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Promouvoir",
+            "disapproveLabel": "Refuser"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "2204d1a4-d83a-5528-9d07-ba57ee86b64a",
+      "name": "Demander l'approbation",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2020,
+        100
+      ],
+      "webhookId": "8e0489ac-dda1-5e5e-8b0d-ed303a04db72"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "83b81bdd-dcbf-52a3-bbc4-30b72599fce6",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4f30a9ae-43ea-5427-91ce-564dd5b1f5cc",
+      "name": "Approuvé ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://IP_NOEUD:30746/api/v1/workflows/mlops/submit",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ namespace: 'mlops', resourceKind: 'WorkflowTemplate', resourceName: 'promotion-agent', submitOptions: { labels: 'declencheur=n8n', parameters: ['evaluation=' + $('État du workflow').last().json.metadata.name, 'seuil=0.8'] } }) }}",
+        "options": {}
+      },
+      "id": "fb3555fe-509a-5802-a022-974fbc6980ff",
+      "name": "Lancer la promotion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n-CANDIDAT@lab.local",
+        "toEmail": "formateur@lab.local",
+        "subject": "=Évaluation {{ $json.metadata.name }} : {{ $json.status.phase }}",
+        "emailFormat": "html",
+        "html": "=<p>Le pipeline <b>{{ $json.metadata.name }}</b> a échoué ({{ $json.status.phase }}).</p><p>{{ $json.status.message }}</p><p>Interface Argo : http://IP_NOEUD:30746/workflows/mlops/{{ $json.metadata.name }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "941317ed-2def-56ba-8c12-e0a561cae336",
+      "name": "Email échec",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Chaque lundi 7 h": {
+      "main": [
+        [
+          {
+            "node": "Lancer l'évaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancer à la main": {
+      "main": [
+        [
+          {
+            "node": "Lancer l'évaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancer l'évaluation": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre": {
+      "main": [
+        [
+          {
+            "node": "État du workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "État du workflow": {
+      "main": [
+        [
+          {
+            "node": "Terminé ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Terminé ?": {
+      "main": [
+        [
+          {
+            "node": "Réussi ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réussi ?": {
+      "main": [
+        [
+          {
+            "node": "Expérience MLflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email échec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expérience MLflow": {
+      "main": [
+        [
+          {
+            "node": "Runs de l'évaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runs de l'évaluation": {
+      "main": [
+        [
+          {
+            "node": "Classement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classement": {
+      "main": [
+        [
+          {
+            "node": "Demander l'approbation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demander l'approbation": {
+      "main": [
+        [
+          {
+            "node": "Approuvé ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approuvé ?": {
+      "main": [
+        [
+          {
+            "node": "Lancer la promotion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -13,6 +13,9 @@ lf pull -q
 mlf build -q
 lf up -d
 mlf up -d
+if grep -q '^N8N_ENCRYPTION_KEY=' .env; then
+  docker compose --env-file .env -p n8n -f n8n/docker-compose.yml up -d
+fi
 
 attendre() {  # nom, url, délai max en secondes
   local fin=$((SECONDS + $3))
@@ -29,4 +32,7 @@ attendre "Langfuse" "http://localhost:3000/api/public/health" 420   # migrations
 echo
 echo "Langfuse : http://${IP_VM}:3000   (compte formateur : ${LANGFUSE_INIT_USER_EMAIL})"
 echo "MLflow   : http://${IP_VM}:5000"
+if grep -q '^N8N_ENCRYPTION_KEY=' .env; then
+  echo "n8n      : http://${IP_VM}:5678   (premier accès : créer le compte propriétaire)"
+fi
 echo "Étape suivante : ./04-candidats.sh candidats.txt"

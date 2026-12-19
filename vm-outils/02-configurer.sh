@@ -67,6 +67,11 @@ AUTH_DISABLE_SIGNUP=false
 
 # ---------- MLflow ----------
 MLFLOW_DB_PASSWORD=${MLDB}
+
+# ---------- n8n (TP5) ----------
+N8N_IMAGE_TAG=2.49.9
+N8N_ENCRYPTION_KEY=$(hex 32)
+N8N_DB_PASSWORD=$(mdp 24)
 FIN
 
 echo

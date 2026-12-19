@@ -1,0 +1,12 @@
+# TP5 — ouvrir le SMTP de Mailpit hors du cluster, pour que n8n (sur la VM outils) envoie ses emails.
+# Le port 1025 reste interne dans le TP1 ; ce Service ajoute le NodePort 30826. Lab uniquement : pas d'authentification.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit-smtp-externe
+  namespace: mailpit
+spec:
+  type: NodePort
+  selector: {app: mailpit}
+  ports:
+    - {name: smtp, port: 1025, targetPort: 1025, nodePort: 30826}

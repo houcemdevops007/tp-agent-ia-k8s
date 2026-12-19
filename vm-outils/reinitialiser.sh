@@ -6,5 +6,6 @@ read -r -p "Supprimer TOUTES les traces, expériences et modèles ? Taper « oui
 [ "$r" = oui ] || { echo "Annulé."; exit 1; }
 docker compose --env-file .env -p langfuse -f langfuse/docker-compose.yml down -v || true
 docker compose --env-file .env -p mlflow   -f mlflow/docker-compose.yml   down -v || true
+docker compose --env-file .env -p n8n      -f n8n/docker-compose.yml      down -v || true
 rm -f .env; rm -rf fiches
 echo "Fait. Recommencer avec ./02-configurer.sh"

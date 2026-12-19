@@ -1,4 +1,4 @@
-# Formation IA agentique pour le DevOps (4 jours)
+# Formation IA agentique pour le DevOps (4 jours + TP final)
 
 | Jour | Énoncé | Dossier |
 |---|---|---|
@@ -6,7 +6,8 @@
 | 2 | `tp2.html` — TP2 serveur MCP et agent LangGraph | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
 | 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
-| — | `formation.html` — programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow) |
+| Final | `tp5.html` — TP5 automatisation avec n8n : alertes enrichies, assistant MCP, promotion approuvée, rapport quotidien | `tp5-n8n/` |
+| — | `formation.html` — programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow + n8n) |
 
 Régénérer les énoncés : `python3 tp/build.py && python3 tp/build_tps.py`.
 

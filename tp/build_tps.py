@@ -1,4 +1,4 @@
-"""Génère tp2.html, tp3.html, tp4.html et formation.html avec le style et le script de l'énoncé du TP1.
+"""Génère tp2.html à tp5.html et formation.html avec le style et le script de l'énoncé du TP1.
 
 Chaque énoncé est un fragment HTML (contenu de <body>) : tp2-mcp/enonce.frag.html, etc.
 """
@@ -14,6 +14,7 @@ PAGES = {
     "tp2.html": ("tp2-mcp/enonce.frag.html", "TP2 — MCP et agent outillé"),
     "tp3.html": ("tp3-rag/enonce.frag.html", "TP3 — RAG et évaluation"),
     "tp4.html": ("tp4-mlops/enonce.frag.html", "TP4 — MLOps avec Argo Workflows et MLflow"),
+    "tp5.html": ("tp5-n8n/enonce.frag.html", "TP5 — Automatiser l'exploitation avec n8n"),
     "formation.html": ("tp/formation.frag.html", "Formation IA agentique pour le DevOps"),
 }
 

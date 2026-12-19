@@ -12,6 +12,10 @@ verifier "MLflow /health"            "http://localhost:5000/health"
 verifier "Langfuse /api/public/health" "http://localhost:3000/api/public/health"
 verifier "MLflow par l'IP de la VM"  "http://${IP_VM}:5000/health"
 verifier "Langfuse par l'IP de la VM" "http://${IP_VM}:3000/api/public/health"
+if grep -q '^N8N_ENCRYPTION_KEY=' .env; then
+  verifier "n8n /healthz"            "http://localhost:5678/healthz"
+  verifier "n8n par l'IP de la VM"   "http://${IP_VM}:5678/healthz"
+fi
 echo
 echo "Clés du projet Langfuse :"
 if curl -fsS -m 5 -u "${LANGFUSE_INIT_PROJECT_PUBLIC_KEY}:${LANGFUSE_INIT_PROJECT_SECRET_KEY}" \
@@ -28,5 +32,5 @@ df -h / | sed 's/^/  /'
 echo
 echo "À lancer depuis le master de chaque cluster :"
 echo "  kubectl run test-outils --rm -it --image=curlimages/curl --restart=Never -- \\"
-echo "    sh -c 'curl -s http://${IP_VM}:5000/health; echo; curl -s http://${IP_VM}:3000/api/public/health; echo'"
+echo "    sh -c 'curl -s http://${IP_VM}:5000/health; echo; curl -s http://${IP_VM}:3000/api/public/health; echo; curl -s http://${IP_VM}:5678/healthz; echo'"
 exit $ok
