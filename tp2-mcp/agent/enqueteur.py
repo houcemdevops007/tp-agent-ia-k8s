@@ -118,8 +118,11 @@ async def principal() -> None:
     p.add_argument("--pod")
     p.add_argument("--alertes", action="store_true", help="enquêter sur les alertes actives")
     p.add_argument("--max-etapes", type=int, default=20)
+    p.add_argument("--question", help="consigne libre, par exemple « quels pods manquent de mémoire dans demo ? »")
     a = p.parse_args()
-    if a.pod:
+    if a.question:
+        consigne = a.question
+    elif a.pod:
         consigne = f"Le pod {a.namespace}/{a.pod} est en panne. Trouve la cause et l'action à mener."
     elif a.alertes:
         consigne = "Regarde les alertes actives et enquête sur la plus grave. Trouve la cause et l'action à mener."

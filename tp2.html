@@ -281,6 +281,33 @@ kubectl auth can-i patch deployments -n demo --as $SA   # yes (outils d'écritur
 <li><b>Comparer les modèles.</b> Lancez la même enquête avec deux modèles. Notez le nombre d'appels d'outils, la durée et la justesse de la conclusion.</li>
 <li><b>Point de validation.</b> Ajoutez au graphe un nœud qui affiche l'action proposée et attend « oui » au clavier avant d'appeler l'outil d'écriture correspondant.</li>
 </ol>
+<details class="reponse"><summary>Corrigé du défi 1 — l'outil top_pods</summary>
+<p>Le code est dans <code>tp2-mcp/corrections/top_pods.py</code>. Copiez la fonction dans <code>serveur/serveur.py</code>, juste après <code>requete_prometheus</code>, en ajoutant le décorateur <code>@mcp.tool(annotations=LECTURE)</code>. Points à remarquer : le namespace est <b>validé</b> avant d'entrer dans la requête PromQL (sinon un modèle ou un client pourrait y injecter n'importe quelle requête), et la docstring dit <b>quand</b> utiliser l'outil (« problème de mémoire, OOMKilled ») : c'est elle que lit le modèle. Il faut Prometheus du TP1.</p>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s
+export IMAGE_MCP=registry.efi-academy.com/$CANDIDAT/mcp-k8s:1.1      # nouvelle version
+docker build -f tp2-mcp/serveur/Dockerfile -t $IMAGE_MCP . && docker push $IMAGE_MCP
+kubectl -n agent-ia set image deploy/mcp-k8s mcp=$IMAGE_MCP && kubectl -n agent-ia rollout status deploy/mcp-k8s
+# Inspector : reconnecter → Tools → top_pods (namespace demo)
+kubectl apply -f manifests/scenarios/02-traitement-lots.yaml          # la panne mémoire du TP1
+cd tp2-mcp && python -m agent.enqueteur --question "Quels pods consomment trop de mémoire dans le namespace demo ?"</code></pre></div>
+<p>L'agent doit appeler <code>top_pods</code> sans qu'on le lui demande : il l'a découvert par <code>tools/list</code>, et sa description correspond à la question. Avec la question générale (<code>--namespace demo</code> seul), il s'en sert moins souvent.</p>
+</details>
+<details class="reponse"><summary>Corrigé du défi 2 — comparer les modèles</summary>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s/tp2-mcp
+./corrections/comparer_modeles.sh demo $POD                          # liste les modèles présents sur Ollama
+./corrections/comparer_modeles.sh demo $POD qwen2.5:7b llama3.1:8b   # même enquête, un tableau à la fin</code></pre></div>
+<p>Le tableau donne, par modèle, le nombre d'appels d'outils, la durée et l'action proposée ; les journaux complets sont dans <code>tp2-mcp/resultats/</code>. La justesse se juge à la main : chaque preuve citée vient-elle d'un outil ? La commande proposée est-elle exacte (namespace compris) ? Relancez deux fois le même modèle : les résultats varient, ce qui annonce l'évaluation sur un jeu de test du TP3.</p>
+</details>
+<details class="reponse"><summary>Corrigé du défi 3 — le point de validation</summary>
+<p>Le code est dans <code>tp2-mcp/corrections/validation.py</code>. Le graphe devient <code>START → modele ⇄ outils → valider → END</code> : la fonction <code>suite</code> renvoie <code>"valider"</code> au lieu de <code>END</code>, et le nœud <code>valider</code> lit la conclusion, affiche l'outil d'écriture et ses arguments, puis attend « oui ». Il faut <code>MCP_ECRITURE=true</code> (partie 5).</p>
+<div class="bloc"><pre><code>kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas && sleep 30
+POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
+cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace demo --pod $POD
+# === Action proposée par le modèle ===   → « oui »
+# [serveur MCP] Appliquer « revenir_version_precedente » … ?   → « oui »
+# "_resultat_action": "APPLIQUÉ : …"</code></pre></div>
+<p>Il y a <b>deux</b> confirmations, et c'est voulu : la première est celle de l'agent (il ne fait pas confiance au modèle), la seconde est celle du serveur MCP (il ne fait pas confiance au client, même un client qui a déjà demandé). Ce client sait répondre à l'élicitation (<code>elicitation_callback</code>), contrairement à l'enquêteur de base. Essayez aussi de répondre « non » à l'une ou l'autre, puis de rendre l'action interdite (namespace hors de <code>NAMESPACES_AUTORISES</code>) : les garde-fous refusent avant toute question. Les trois chemins sont testés dans <code>tests/test_corrections.py</code>.</p>
+</details>
 <h3>À rendre</h3>
 <ul>
 <li>Capture de MCP Inspector listant les outils, et le journal d'une enquête de l'agent avec sa conclusion.</li>
