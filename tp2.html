@@ -139,14 +139,14 @@ kubectl -n agent-ia rollout status deploy/mcp-k8s
 kubectl -n agent-ia logs deploy/mcp-k8s | tail -3       # « Uvicorn running on http://0.0.0.0:8080 »
 echo "Serveur MCP : http://$IP_NOEUD:30882/mcp"</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Explorer le serveur avec MCP Inspector</span></label>
-<p>MCP Inspector est l'outil officiel pour tester un serveur MCP. Il demande <b>Node.js 22</b> (22.7.5 ou plus) et s'ouvre dans le navigateur : interface sur le port 6274, proxy sur le port 6277.</p>
+<p>MCP Inspector est l'outil officiel pour tester un serveur MCP. Il demande <b>Node.js 22</b> (22.7.5 ou plus) et s'ouvre dans le navigateur : interface sur le port 6274 (et 6275 pour son bac à sable ; les versions 1.x utilisaient 6277 pour leur proxy).</p>
 <div class="bloc"><pre><code># si node --version n'affiche pas v22 ou plus (Ubuntu / Debian)
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 node --version
 
 npx @modelcontextprotocol/inspector</code></pre></div>
-<div class="note"><b>Inspector lancé sur une VM distante.</b> Il n'écoute que sur <code>localhost</code>, et c'est voulu : son proxy peut lancer des commandes. Depuis votre poste, ouvrez un tunnel SSH puis l'adresse affichée par Inspector (avec son jeton) : <code>ssh -L 6274:localhost:6274 -L 6277:localhost:6277 utilisateur@IP_DE_LA_VM</code>. N'exposez pas Inspector sur le réseau.</div>
+<div class="note"><b>Inspector lancé sur une VM distante.</b> Il n'écoute que sur <code>localhost</code>, et c'est voulu : son proxy peut lancer des commandes. Depuis votre poste, ouvrez un tunnel SSH puis l'adresse affichée par Inspector (avec son jeton) : <code>ssh -L 6274:127.0.0.1:6274 -L 6275:127.0.0.1:6275 utilisateur@IP_DE_LA_VM</code> (écrivez <code>127.0.0.1</code> et non <code>localhost</code> : Inspector n'écoute qu'en IPv4). N'exposez pas Inspector sur le réseau.</div>
 <ol>
 <li>Transport : <b>Streamable HTTP</b> ; URL : <code>http://IP_NOEUD:30882/mcp</code> ; <b>Connect</b>.</li>
 <li>Onglet <b>Tools</b> → <b>List Tools</b> : 7 outils, avec leur description et leur schéma.</li>
