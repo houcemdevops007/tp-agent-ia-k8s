@@ -1,0 +1,5 @@
+# Un identifiant par ligne : minuscules, chiffres et tirets (le même que $CANDIDAT dans les TP).
+# Copier ce fichier en candidats.txt et le compléter.
+amine-benali
+sarah-martin
+yassine-trabelsi

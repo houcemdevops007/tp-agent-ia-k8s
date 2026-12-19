@@ -9,6 +9,8 @@ Prometheus (règles) → Alertmanager → agent IA (Python + Ollama) → emails 
 
 **Énoncé du TP :** ouvrir `index.html` dans un navigateur.
 
+**VM outils partagés (Langfuse, MLflow) pour les TP suivants :** voir [`vm-outils/`](vm-outils/README.md).
+
 | Dossier | Contenu |
 |---|---|
 | `agent/` | Code de l'agent (FastAPI), tests, Dockerfile |

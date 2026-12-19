@@ -1,0 +1,51 @@
+# MLflow (suivi des expériences et registre de modèles) pour la VM « outils partagés ».
+# Métadonnées dans PostgreSQL, fichiers (modèles, graphiques) servis par MLflow lui-même (--serve-artifacts) :
+# les candidats n'ont besoin que de l'URL du serveur, aucun identifiant de stockage.
+services:
+  mlflow-db:
+    image: docker.io/postgres:17
+    restart: always
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD:?lancer 02-configurer.sh}
+      POSTGRES_DB: mlflow
+    volumes:
+      - mlflow_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mlflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  mlflow:
+    build: .
+    image: tp-agent-ia/mlflow:3.18.2
+    restart: always
+    depends_on:
+      mlflow-db:
+        condition: service_healthy
+    command: >
+      mlflow server
+      --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://mlflow:${MLFLOW_DB_PASSWORD}@mlflow-db:5432/mlflow
+      --artifacts-destination /mlflow/artifacts
+      --serve-artifacts
+    environment:
+      # MLflow 3.5+ refuse par défaut les en-têtes Host inconnus (protection DNS rebinding)
+      MLFLOW_SERVER_ALLOWED_HOSTS: ${IP_VM}:5000,${IP_VM},localhost:*,127.0.0.1:*
+      MLFLOW_SERVER_CORS_ALLOWED_ORIGINS: http://${IP_VM}:5000
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    ports:
+      - 5000:5000
+    volumes:
+      - mlflow_artifacts:/mlflow/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  mlflow_db:
+  mlflow_artifacts:
