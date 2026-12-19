@@ -1,4 +1,10 @@
 # TP2 — le serveur MCP dans le namespace agent-ia. Remplacer IMAGE_MCP et IP_DU_NOEUD (sed, étape 2.3).
+# Le namespace existe déjà si le TP1 est déployé ; le déclarer ici rend ce fichier autonome.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-ia
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
