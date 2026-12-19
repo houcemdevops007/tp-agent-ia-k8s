@@ -173,8 +173,12 @@ npx @modelcontextprotocol/inspector</code></pre></div>
 <div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && . .venv/bin/activate      # le venv créé à l'étape des tests
 cd tp2-mcp                                         # « agent » désigne ici tp2-mcp/agent, pas le dossier agent/ du TP1
 export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b
+# provoquer la panne du TP1 : une image qui n'existe pas
+kubectl apply -f ../manifests/scenarios/00-namespace-demo.yaml -f ../manifests/scenarios/01-web.yaml
+kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas
+sleep 30
 POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
-echo "pod : $POD"                                  # vide = scénario 01-web pas déployé
+echo "pod : $POD"                                  # doit afficher web-xxxx ; vide = attendre encore un peu
 python -m agent.enqueteur --namespace demo --pod $POD</code></pre></div>
 <p>Le journal montre chaque décision du modèle (<code>→ outil(arguments)</code>) et chaque résultat (<code>←</code>), puis la conclusion en JSON : cause, preuves, action, commande manuelle.</p>
 <label class="etape"><input type="checkbox"><span>Trois enquêtes à comparer</span></label>
