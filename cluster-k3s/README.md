@@ -12,6 +12,17 @@ Les TP1 à TP5 tournent sur **k3s** sans modification de code. Ce dossier monte 
 | Ressources | Prometheus, Argo, pgvector et l'agent répartis sur 2 workers | Tout sur un poste : 16 Go de RAM au minimum |
 | Usage conseillé | **La formation en classe** | Un candidat seul sur son poste, pour les TP1 à TP3 |
 
+## Variante : une seule VM
+
+k3s fonctionne très bien sur un seul nœud : le serveur accepte aussi les pods, il sert de master **et** de worker. Prévoyez **8 vCPU, 16 Go de RAM et 80 Go de disque**, car Prometheus, Argo Workflows, pgvector, l'agent, sa console et le serveur MCP tournent alors tous sur la même VM. Ollama et les outils partagés restent sur leurs propres VM.
+
+```bash
+cp inventaire.une-vm.ini inventaire.ini      # une seule IP, groupe [agents] vide
+ansible-playbook -i inventaire.ini site.yml
+```
+
+Le même playbook s'en charge : la partie « agents » est simplement sautée, et la vérification attend un seul nœud `Ready`. `IP_NOEUD` est l'IP de cette VM. Le reste des étapes ci-dessous ne change pas.
+
 ## 1. Préparer les VM
 
 Trois VM par candidat, en Debian 12 ou Ubuntu 22.04/24.04, avec une IP fixe chacune :

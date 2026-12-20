@@ -216,7 +216,7 @@
     - name: Rôle « worker » affiché sur les agents
       ansible.builtin.command: >-
         k3s kubectl label node {{ item }} node-role.kubernetes.io/worker=true --overwrite
-      loop: "{{ groups['agents'] }}"
+      loop: "{{ groups['agents'] | default([]) }}"
       changed_when: false
 
     - name: État du cluster
