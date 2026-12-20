@@ -16,7 +16,7 @@ Les TP1 à TP5 tournent sur **k3s** sans modification de code. Ce dossier monte 
 
 ## Variante : 3 nœuds sur une seule VM (k3d)
 
-Pour garder un vrai cluster de 3 nœuds sans 3 VM, **k3d** fait tourner chaque nœud k3s dans un conteneur Docker sur la même machine : 1 serveur + 2 agents, la même version de k3s que ci-dessus. Le fichier de configuration publie les NodePorts des TP (30300, 30746, 30825, 30826, 30880-30882, 30900, 30903) sur l'IP de la VM : le navigateur, la VM outils et n8n les joignent comme sur de vraies VM.
+Pour garder un vrai cluster de 3 nœuds sans 3 VM, **k3d** fait tourner chaque nœud k3s dans un conteneur Docker sur la même machine : 1 serveur + 2 agents, la même version de k3s que ci-dessus. Le fichier de configuration publie les NodePorts des TP (30300, 30746, 30825, 30826, 30880-30882, 30990, 30903) sur l'IP de la VM : le navigateur, la VM outils et n8n les joignent comme sur de vraies VM.
 
 | | Valeur conseillée |
 |---|---|
