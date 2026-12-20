@@ -1,0 +1,16 @@
+# À ajouter APRÈS les valeurs du TP1 sur un cluster k3s :
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace \
+#     -f manifests/01-prometheus-values.yaml -f cluster-k3s/prometheus-values-k3s.yaml
+#
+# k3s fait tourner API server, scheduler, controller-manager et kube-proxy dans un seul processus, sans pods
+# à leur nom, et, avec un seul serveur, remplace etcd par SQLite. Le chart ne trouve donc pas ces cibles et
+# déclenche en permanence KubeSchedulerInstanceUnreachable, etcdMembersDown, TargetDown… Les TP n'en ont pas
+# besoin : on désactive leur supervision. Les pods, les nœuds (node-exporter) et kube-state-metrics restent suivis.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false

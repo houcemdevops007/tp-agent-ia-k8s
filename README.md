@@ -8,6 +8,7 @@
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
 | 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
 | Final | `tp5.html` — TP5 automatisation avec n8n : alertes enrichies, assistant MCP, promotion approuvée, rapport quotidien | `tp5-n8n/` |
+| — | `cluster-k3s/` — cluster k3s de 3 nœuds (1 master, 2 workers) par Ansible, pour les TP | `cluster-k3s/README.md` |
 | — | `index.html` — accueil : programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow + n8n) |
 
 Régénérer les énoncés : `python3 tp/build.py && python3 tp/build_tps.py`.

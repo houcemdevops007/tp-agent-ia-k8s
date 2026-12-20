@@ -1,0 +1,229 @@
+# Cluster k3s de formation : 1 serveur (master) + 2 agents (workers).
+#   ansible-playbook -i inventaire.ini site.yml
+# Idempotent : relançable sans risque ; k3s n'est installé que s'il est absent ou dans une autre version.
+- name: Préparer tous les nœuds
+  hosts: k3s
+  tasks:
+    - name: Vérifier le système
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == "Debian"
+          - ansible_facts.memtotal_mb >= 3500
+          - ansible_facts.processor_vcpus >= 2
+        fail_msg: "Ubuntu 22.04/24.04 ou Debian 12, 2 vCPU et 4 Go minimum par nœud (8 Go conseillés pour les workers)"
+
+    - name: Nom d'hôte = nom dans l'inventaire
+      ansible.builtin.hostname:
+        name: "{{ inventory_hostname }}"
+
+    - name: Tous les nœuds se connaissent par leur nom
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\s{{ item }}$'
+        line: "{{ hostvars[item].ansible_host }} {{ item }}"
+      loop: "{{ groups['k3s'] }}"
+
+    - name: Paquets utiles
+      ansible.builtin.apt:
+        name: [curl, ca-certificates, chrony, jq, nfs-common, open-iscsi]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Fuseau horaire
+      ansible.builtin.command: timedatectl set-timezone {{ fuseau_horaire }}
+      changed_when: false
+
+    - name: Désactiver le swap maintenant
+      ansible.builtin.command: swapoff -a
+      when: ansible_facts.swaptotal_mb > 0
+      changed_when: true
+
+    - name: Désactiver le swap au redémarrage
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Modules noyau du réseau des conteneurs, chargés à chaque démarrage
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k3s.conf
+        content: "overlay\nbr_netfilter\n"
+        mode: "0644"
+
+    - name: Charger les modules maintenant
+      ansible.builtin.command: modprobe {{ item }}
+      loop: [overlay, br_netfilter]
+      changed_when: false
+
+    - name: Réglages réseau du noyau
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-k3s.conf
+        mode: "0644"
+        content: |
+          net.ipv4.ip_forward = 1
+          net.bridge.bridge-nf-call-iptables = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          # Prometheus, Argo et les opérateurs ouvrent beaucoup de watchers
+          fs.inotify.max_user_instances = 512
+          fs.inotify.max_user_watches = 524288
+      register: sysctl
+
+    - name: Appliquer les réglages
+      ansible.builtin.command: sysctl --system
+      when: sysctl is changed
+      changed_when: true
+
+    - name: Savoir si ufw est actif
+      ansible.builtin.command: ufw status
+      register: ufw
+      changed_when: false
+      failed_when: false
+
+    - name: Ouvrir les ports de k3s (si ufw est actif)
+      when: "'Status: active' in (ufw.stdout | default(''))"
+      ansible.builtin.command: "ufw allow {{ item }}"
+      loop: "{{ (ports_tcp | map('string') | map('regex_replace', '$', '/tcp') | list)
+               + (ports_udp | map('string') | map('regex_replace', '$', '/udp') | list)
+               + ['from 10.42.0.0/16', 'from 10.43.0.0/16'] }}"
+      changed_when: false
+
+    - name: Déclarer le registre privé (Harbor)
+      when: registre_hote | length > 0
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/registries.yaml
+        mode: "0600"
+        content: |
+          configs:
+            "{{ registre_hote }}":
+              auth:
+                username: "{{ registre_utilisateur }}"
+                password: "{{ registre_mot_de_passe }}"
+      no_log: true
+      register: registre
+
+    - name: Télécharger le script d'installation de k3s
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /usr/local/bin/k3s-install.sh
+        mode: "0755"
+
+    - name: Version de k3s déjà installée
+      ansible.builtin.command: k3s --version
+      register: k3s_actuel
+      changed_when: false
+      failed_when: false
+
+- name: Installer le serveur k3s (master)
+  hosts: serveur
+  tasks:
+    - name: Générer le jeton du cluster (une fois, sur le poste Ansible)
+      delegate_to: localhost
+      become: false
+      run_once: true
+      ansible.builtin.shell: |
+        set -e
+        [ -s .k3s-token ] || openssl rand -hex 32 > .k3s-token
+        chmod 600 .k3s-token
+        cat .k3s-token
+      args:
+        chdir: "{{ playbook_dir }}"
+      register: jeton_genere
+      changed_when: false
+      when: k3s_token | length == 0
+      no_log: true
+
+    - name: Retenir le jeton
+      ansible.builtin.set_fact:
+        jeton: "{{ k3s_token if k3s_token | length > 0 else jeton_genere.stdout }}"
+      no_log: true
+
+    - name: Installer k3s server
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh server
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        K3S_TOKEN: "{{ jeton }}"
+        INSTALL_K3S_EXEC: >-
+          --node-ip {{ ansible_host }}
+          --tls-san {{ ansible_host }}
+          --write-kubeconfig-mode 0644
+          {% for c in k3s_disable %}--disable {{ c }} {% endfor %}
+      when: k3s_version not in (k3s_actuel.stdout | default(''))
+      changed_when: true
+      no_log: true
+
+    - name: Redémarrer k3s si le registre a changé
+      ansible.builtin.systemd:
+        name: k3s
+        state: restarted
+      when: registre is changed and k3s_version in (k3s_actuel.stdout | default(''))
+
+    - name: Attendre que l'API réponde
+      ansible.builtin.command: k3s kubectl get --raw /readyz
+      register: pret
+      until: pret.rc == 0
+      retries: 30
+      delay: 5
+      changed_when: false
+
+    - name: Récupérer le kubeconfig sur le poste Ansible
+      ansible.builtin.fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "{{ playbook_dir }}/kubeconfig"
+        flat: true
+
+    - name: Mettre l'IP du master dans le kubeconfig
+      delegate_to: localhost
+      become: false
+      ansible.builtin.replace:
+        path: "{{ playbook_dir }}/kubeconfig"
+        regexp: 'https://127\.0\.0\.1:6443'
+        replace: "https://{{ ansible_host }}:6443"
+
+- name: Installer les agents k3s (workers)
+  hosts: agents
+  tasks:
+    - name: Installer k3s agent
+      ansible.builtin.command: /usr/local/bin/k3s-install.sh agent
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        K3S_URL: "https://{{ hostvars[groups['serveur'][0]].ansible_host }}:6443"
+        K3S_TOKEN: "{{ hostvars[groups['serveur'][0]].jeton }}"
+        INSTALL_K3S_EXEC: >-
+          --node-ip {{ ansible_host }}
+      when: k3s_version not in (k3s_actuel.stdout | default(''))
+      changed_when: true
+      no_log: true
+
+    - name: Redémarrer l'agent si le registre a changé
+      ansible.builtin.systemd:
+        name: k3s-agent
+        state: restarted
+      when: registre is changed and k3s_version in (k3s_actuel.stdout | default(''))
+
+- name: Vérifier le cluster
+  hosts: serveur
+  tasks:
+    - name: Attendre les trois nœuds Ready
+      ansible.builtin.command: >-
+        k3s kubectl wait --for=condition=Ready node --all --timeout=10s
+      register: noeuds
+      until: noeuds.rc == 0 and (groups['k3s'] | length) == (noeuds.stdout_lines | length)
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    - name: Rôle « worker » affiché sur les agents
+      ansible.builtin.command: >-
+        k3s kubectl label node {{ item }} node-role.kubernetes.io/worker=true --overwrite
+      loop: "{{ groups['agents'] }}"
+      changed_when: false
+
+    - name: État du cluster
+      ansible.builtin.command: k3s kubectl get nodes -o wide
+      register: etat
+      changed_when: false
+
+    - name: Afficher
+      ansible.builtin.debug:
+        msg: "{{ etat.stdout_lines + ['', 'export KUBECONFIG=' + playbook_dir + '/kubeconfig'] }}"

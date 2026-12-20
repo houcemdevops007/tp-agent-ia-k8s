@@ -1,0 +1,21 @@
+# Version figée : toute la classe a le même cluster. Liste : https://github.com/k3s-io/k3s/releases
+k3s_version: v1.35.10+k3s1
+
+# Jeton partagé par les nœuds. Laisser vide : il est généré une fois et gardé dans .k3s-token (ignoré par Git).
+k3s_token: ""
+
+# Composants inutiles pour la formation : les TP utilisent des NodePorts, pas d'Ingress.
+k3s_disable: [traefik]
+
+# Fuseau horaire et serveur de temps (les alertes et les journaux doivent être à la même heure)
+fuseau_horaire: Europe/Paris
+
+# Registre privé (Harbor) déclaré sur chaque nœud : plus besoin de secret imagePullSecrets dans les namespaces.
+# Utilisez un compte robot Harbor en lecture seule. Laisser registre_hote vide pour ne rien configurer.
+registre_hote: ""            # ex. registry.efi-academy.com
+registre_utilisateur: ""     # ex. robot$candidat20+pull
+registre_mot_de_passe: ""    # à passer par ansible-vault ou -e, jamais en clair dans Git
+
+# Ports à ouvrir si ufw est actif sur les nœuds
+ports_tcp: [6443, 10250, "30000:32767"]
+ports_udp: [8472]            # VXLAN de flannel
