@@ -20,7 +20,7 @@ Pour garder un vrai cluster de 3 nœuds sans 3 VM, **k3d** fait tourner chaque n
 
 | | Valeur conseillée |
 |---|---|
-| VM | Debian 12 ou Ubuntu, 8 vCPU, 24 Go de RAM (16 au minimum), 100 Go de disque |
+| VM | Debian 12 ou Ubuntu, 8 vCPU et 16 Go de RAM (4 vCPU et 12 Go au minimum), 80 Go de disque. Ollama reste sur sa propre VM |
 | Fichiers | `une-vm/k3d.yml` (playbook), `une-vm/k3d-tp.yaml.j2` (configuration du cluster) |
 
 ```bash

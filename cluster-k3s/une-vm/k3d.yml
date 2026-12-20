@@ -15,9 +15,9 @@
       ansible.builtin.assert:
         that:
           - ansible_facts.os_family == "Debian"
-          - ansible_facts.memtotal_mb >= 15000
-          - ansible_facts.processor_vcpus >= 6
-        fail_msg: "Debian 12 ou Ubuntu, 6 vCPU et 16 Go de RAM au minimum (8 vCPU, 24 Go conseillés), 100 Go de disque"
+          - ansible_facts.memtotal_mb >= 11500
+          - ansible_facts.processor_vcpus >= 4
+        fail_msg: "Debian 12 ou Ubuntu, 4 vCPU et 12 Go de RAM au minimum (8 vCPU et 16 Go conseillés), 80 Go de disque"
 
     - name: Paquets (Docker, outils)
       ansible.builtin.apt:
