@@ -1,0 +1,171 @@
+# Cluster de 3 nœuds (1 serveur + 2 agents) sur UNE seule VM, avec k3d : chaque nœud k3s est un conteneur Docker.
+#   cp inventaire.exemple.ini inventaire.ini   # IP de la VM
+#   ansible-playbook -i inventaire.ini k3d.yml
+- name: Cluster k3d de 3 nœuds sur une seule VM
+  hosts: hote
+  vars:
+    k3s_version: v1.35.10+k3s1     # même version que le cluster sur VM
+    k3d_version: ""                 # vide = dernière version stable de k3d
+    utilisateur: "{{ ansible_user }}"
+    registre_hote: ""
+    registre_utilisateur: ""
+    registre_mot_de_passe: ""
+  tasks:
+    - name: Vérifier le système
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == "Debian"
+          - ansible_facts.memtotal_mb >= 15000
+          - ansible_facts.processor_vcpus >= 6
+        fail_msg: "Debian 12 ou Ubuntu, 6 vCPU et 16 Go de RAM au minimum (8 vCPU, 24 Go conseillés), 100 Go de disque"
+
+    - name: Paquets (Docker, outils)
+      ansible.builtin.apt:
+        name: [docker.io, curl, ca-certificates, jq, chrony, git]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Docker démarré au boot
+      ansible.builtin.systemd:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Utilisateur dans le groupe docker
+      ansible.builtin.user:
+        name: "{{ utilisateur }}"
+        groups: docker
+        append: true
+
+    - name: Limiter les journaux des conteneurs
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        content: |
+          { "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }
+      register: daemon
+
+    - name: Redémarrer Docker si sa configuration a changé
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted
+      when: daemon is changed
+
+    - name: Limites du noyau (trois kubelets et leurs pods sur la même machine)
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-k3d.conf
+        mode: "0644"
+        content: |
+          # sans cela : « too many open files » dans les pods, nœuds qui restent NotReady
+          fs.inotify.max_user_instances = 1024
+          fs.inotify.max_user_watches = 1048576
+          fs.file-max = 2097152
+          net.ipv4.ip_forward = 1
+          vm.max_map_count = 262144
+      register: sysctl
+
+    - name: Appliquer les limites
+      ansible.builtin.command: sysctl --system
+      when: sysctl is changed
+      changed_when: true
+
+    - name: Désactiver le swap
+      ansible.builtin.command: swapoff -a
+      when: ansible_facts.swaptotal_mb > 0
+      changed_when: true
+
+    - name: Désactiver le swap au redémarrage
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Installer k3d
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -fsSL https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | TAG={{ k3d_version }} bash
+      args:
+        executable: /bin/bash
+        creates: /usr/local/bin/k3d
+
+    - name: Installer kubectl (même version mineure que k3s)
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ k3s_version | regex_replace('\\+k3s.*$', '') }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Installer Helm
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        executable: /bin/bash
+        creates: /usr/local/bin/helm
+
+    - name: Dossier de configuration
+      ansible.builtin.file:
+        path: "/home/{{ utilisateur }}/k3d"
+        state: directory
+        owner: "{{ utilisateur }}"
+        mode: "0700"
+
+    - name: Configuration du cluster
+      ansible.builtin.template:
+        src: k3d-tp.yaml.j2
+        dest: "/home/{{ utilisateur }}/k3d/k3d-tp.yaml"
+        owner: "{{ utilisateur }}"
+        mode: "0600"
+      no_log: "{{ registre_mot_de_passe | length > 0 }}"
+
+    - name: Le cluster existe-t-il déjà ?
+      ansible.builtin.command: k3d cluster list tp
+      become: true
+      become_user: "{{ utilisateur }}"
+      register: existe
+      changed_when: false
+      failed_when: false
+
+    - name: Créer le cluster (1 serveur + 2 agents)
+      ansible.builtin.command: k3d cluster create --config /home/{{ utilisateur }}/k3d/k3d-tp.yaml
+      become: true
+      become_user: "{{ utilisateur }}"
+      when: existe.rc != 0
+      changed_when: true
+
+    - name: Attendre les trois nœuds Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=10s
+      become: true
+      become_user: "{{ utilisateur }}"
+      register: noeuds
+      until: noeuds.rc == 0 and (noeuds.stdout_lines | length) == 3
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    - name: Rôle « worker » affiché sur les agents
+      ansible.builtin.shell: |
+        for n in $(kubectl get nodes -o name | grep agent); do
+          kubectl label $n node-role.kubernetes.io/worker=true --overwrite
+        done
+      become: true
+      become_user: "{{ utilisateur }}"
+      changed_when: false
+
+    - name: Kubeconfig utilisable depuis un autre poste (API sur l'IP de la VM)
+      ansible.builtin.shell: k3d kubeconfig get tp > /home/{{ utilisateur }}/k3d/kubeconfig && chmod 600 /home/{{ utilisateur }}/k3d/kubeconfig
+      become: true
+      become_user: "{{ utilisateur }}"
+      changed_when: false
+
+    - name: État du cluster
+      ansible.builtin.command: kubectl get nodes -o wide
+      become: true
+      become_user: "{{ utilisateur }}"
+      register: etat
+      changed_when: false
+
+    - name: Afficher
+      ansible.builtin.debug:
+        msg: "{{ etat.stdout_lines + ['', 'IP_NOEUD = ' + ansible_host + ' (les NodePorts des TP sont publiés sur la VM)',
+                 'Kubeconfig pour un autre poste : /home/' + utilisateur + '/k3d/kubeconfig'] }}"

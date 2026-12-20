@@ -1,5 +1,7 @@
 # Cluster k3s pour la formation (1 master + 2 workers)
 
+Trois façons de faire, du plus réaliste au plus léger : **3 VM** (ci-dessous), **3 nœuds dans une seule VM avec k3d**, ou **un seul nœud** sur une VM.
+
 Les TP1 à TP5 tournent sur **k3s** sans modification de code. Ce dossier monte un cluster de trois nœuds avec Ansible, puis indique les deux réglages propres à k3s.
 
 ## Pourquoi k3s plutôt que kind
@@ -12,7 +14,34 @@ Les TP1 à TP5 tournent sur **k3s** sans modification de code. Ce dossier monte 
 | Ressources | Prometheus, Argo, pgvector et l'agent répartis sur 2 workers | Tout sur un poste : 16 Go de RAM au minimum |
 | Usage conseillé | **La formation en classe** | Un candidat seul sur son poste, pour les TP1 à TP3 |
 
-## Variante : une seule VM
+## Variante : 3 nœuds sur une seule VM (k3d)
+
+Pour garder un vrai cluster de 3 nœuds sans 3 VM, **k3d** fait tourner chaque nœud k3s dans un conteneur Docker sur la même machine : 1 serveur + 2 agents, la même version de k3s que ci-dessus. Le fichier de configuration publie les NodePorts des TP (30300, 30746, 30825, 30826, 30880-30882, 30900, 30903) sur l'IP de la VM : le navigateur, la VM outils et n8n les joignent comme sur de vraies VM.
+
+| | Valeur conseillée |
+|---|---|
+| VM | Debian 12 ou Ubuntu, 8 vCPU, 24 Go de RAM (16 au minimum), 100 Go de disque |
+| Fichiers | `une-vm/k3d.yml` (playbook), `une-vm/k3d-tp.yaml.j2` (configuration du cluster) |
+
+```bash
+cd ~/tp-agent-ia-k8s/cluster-k3s/une-vm
+cp inventaire.exemple.ini inventaire.ini       # IP de la VM ; ou, depuis la VM elle-même :
+                                               # vm-k3d ansible_host=<IP> ansible_connection=local
+ansible-playbook -i inventaire.ini k3d.yml
+# Harbor privé : ajouter -e registre_hote=registry.efi-academy.com -e 'registre_utilisateur=robot$…' -e registre_mot_de_passe=…
+```
+
+Le playbook installe Docker, k3d, kubectl et Helm, règle les limites du noyau (inotify : avec trois kubelets sur la même machine, sans cela les nœuds restent `NotReady` ou les pods échouent sur « too many open files »), puis crée le cluster `tp` et attend les 3 nœuds `Ready`.
+
+```bash
+kubectl get nodes        # k3d-tp-server-0 (control-plane), k3d-tp-agent-0 et k3d-tp-agent-1 (worker)
+k3d cluster stop tp      # libère la RAM entre deux séances ; k3d cluster start tp pour reprendre
+k3d cluster delete tp    # repartir de zéro
+```
+
+`IP_NOEUD` est l'IP de la VM. Un NodePort qui n'est pas dans la liste n'est pas joignable de l'extérieur : ajoutez-le au fichier de configuration et recréez le cluster. Les volumes (pgvector, Mailpit) vivent dans les conteneurs des nœuds : ils disparaissent avec `k3d cluster delete`.
+
+## Variante : une seule VM, un seul nœud
 
 k3s fonctionne très bien sur un seul nœud : le serveur accepte aussi les pods, il sert de master **et** de worker. Prévoyez **8 vCPU, 16 Go de RAM et 80 Go de disque**, car Prometheus, Argo Workflows, pgvector, l'agent, sa console et le serveur MCP tournent alors tous sur la même VM. Ollama et les outils partagés restent sur leurs propres VM.
 

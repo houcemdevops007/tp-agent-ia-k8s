@@ -1,0 +1,54 @@
+# Cluster k3d « tp » : 1 serveur + 2 agents, chacun dans un conteneur Docker, sur une seule VM.
+# Généré par k3d.yml ; à la main : k3d cluster create --config k3d-tp.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: tp
+servers: 1
+agents: 2
+image: rancher/k3s:{{ k3s_version | replace('+', '-') }}
+kubeAPI:
+  host: "{{ ansible_host }}"
+  hostIP: "0.0.0.0"
+  hostPort: "6443"
+# Les NodePorts des TP, publiés sur l'IP de la VM par le load balancer de k3d.
+# Sans cela, ils resteraient enfermés dans le réseau Docker : ni le navigateur, ni la VM outils (n8n) ne les verraient.
+ports:
+  - port: 30300:30300
+    nodeFilters: [loadbalancer]
+  - port: 30900:30900
+    nodeFilters: [loadbalancer]
+  - port: 30903:30903
+    nodeFilters: [loadbalancer]
+  - port: 30746:30746
+    nodeFilters: [loadbalancer]
+  - port: 30825:30825
+    nodeFilters: [loadbalancer]
+  - port: 30826:30826
+    nodeFilters: [loadbalancer]
+  - port: 30880:30880
+    nodeFilters: [loadbalancer]
+  - port: 30881:30881
+    nodeFilters: [loadbalancer]
+  - port: 30882:30882
+    nodeFilters: [loadbalancer]
+options:
+  k3d:
+    wait: true
+    timeout: "300s"
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters: [server:*]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true
+{% if registre_hote | length > 0 %}
+registries:
+  config: |
+    configs:
+      "{{ registre_hote }}":
+        auth:
+          username: "{{ registre_utilisateur }}"
+          password: "{{ registre_mot_de_passe }}"
+{% endif %}
