@@ -11,6 +11,8 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      imagePullSecrets:
+        - name: harbor          # secret du registre privé (TP1), namespace agent-ia
       containers:
         - name: indexer
           image: IMAGE_MCP                  # la même image que le serveur MCP : elle contient le module rag
