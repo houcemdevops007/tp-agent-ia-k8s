@@ -4,7 +4,7 @@
 |---|---|---|
 | Avant | `tp0.html` — TP0 installation de la VM des outils partagés (Langfuse, MLflow, n8n) | `vm-outils/` |
 | 1 | `tp1.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
-| 2 | `tp2.html` — TP2 serveur MCP et agent LangGraph | `tp2-mcp/` |
+| 2 | `tp2.html` — TP2 serveur MCP, agent LangGraph, mémoire longue et planification | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
 | 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
 | Final | `tp5.html` — TP5 automatisation avec n8n : alertes enrichies, assistant MCP, promotion approuvée, rapport quotidien | `tp5-n8n/` |

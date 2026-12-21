@@ -77,7 +77,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="index.html">↖ Formation</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Dépannage</a>
+<a href="index.html">↖ Formation</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Mémoire et plan</a><a href="#s8">8 · Dépannage</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -127,7 +127,7 @@ mcp.run(transport="streamable-http")          # un seul point d'entrée HTTP : /
 sudo apt-get install -y python3-venv     # nécessaire sur Debian (« ensurepip is not available » sinon)
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r tp2-mcp/serveur/requirements.txt -r tp2-mcp/agent/requirements.txt -r tp3-rag/requirements.txt pytest anyio
-python -m pytest -q tp2-mcp/tests        # 12 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
+python -m pytest -q tp2-mcp/tests        # 17 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
 <p>Une fois le venv activé, l'invite commence par <code>(.venv)</code> et la commande <code>python</code> existe (sur Debian, seul <code>python3</code> existe hors venv). Dans chaque nouveau terminal : <code>. ~/tp-agent-ia-k8s/.venv/bin/activate</code>.</p>
 
 <h2 id="s2"><span class="n">2</span>Déployer le serveur dans le cluster</h2>
@@ -286,7 +286,65 @@ kubectl -n demo rollout undo deploy/web                 # si web est encore cass
 kubectl -n demo delete deploy traitement-lots --ignore-not-found
 cd ~/tp-agent-ia-k8s && git checkout tp2-mcp/serveur/serveur.py   # si vous avez modifié le serveur pour un défi</code></pre></div>
 
-<h2 id="s7"><span class="n">7</span>Dépannage et défis</h2>
+<h2 id="s7"><span class="n">7</span>Mémoire longue et planification</h2>
+<p>L'enquêteur de la partie 3 repart de zéro à chaque fois, et il improvise ses appels d'outils au fil de l'eau. Deux notions classiques des agents corrigent ces défauts :</p>
+<table>
+<tr><th>Notion</th><th>Idée</th><th>Dans <code>agent/enqueteur_plus.py</code></th></tr>
+<tr><td><b>Mémoire courte</b></td><td>Le contexte de la conversation en cours</td><td>Les messages de l'état LangGraph : ils disparaissent à la fin de l'enquête</td></tr>
+<tr><td><b>Mémoire longue</b></td><td>Ce qui est gardé hors du modèle et <b>retrouvé à la demande</b></td><td>Nœud <code>se_souvenir</code> : les enquêtes passées proches (même namespace, même Deployment, mots en commun), dans une base SQLite (<code>agent/memoire.py</code>) ; nœud <code>retenir</code> : la conclusion y est gardée</td></tr>
+<tr><td><b>Planification</b></td><td>Découper l'objectif en étapes, puis vérifier l'avancement après chacune</td><td>Nœud <code>planifier</code> : le modèle écrit d'abord hypothèses et étapes (un outil par étape), sans outils ; nœud <code>suivre</code> : après chaque tour, le <b>code</b> coche les étapes faites et rappelle la suivante</td></tr>
+</table>
+<div class="bloc"><pre><code>START → se_souvenir → planifier → modele ⇄ (outils → suivre) → retenir → END</code></pre></div>
+<p>La boucle ReAct de la partie 3 est intacte, au centre : on ajoute seulement des nœuds autour. Avec <code>--sans-memoire --sans-plan</code>, on retrouve exactement l'enquêteur v1.</p>
+
+<label class="etape"><input type="checkbox"><span>Lire le code</span></label>
+<p>Ouvrez <code>agent/memoire.py</code> puis <code>agent/enqueteur_plus.py</code> et repérez : la clé de rappel (<code>cible_de</code> : pourquoi retenir <code>web</code> et pas <code>web-6c8d9f7b4-q7xkz</code> ?), le texte qui présente les souvenirs au modèle, la consigne de plan, et la fonction <code>suivre</code>.</p>
+<details class="reponse"><summary>Réponse</summary><p>Un pod est éphémère : son nom change à chaque redémarrage ou mise à jour. Le Deployment, lui, reste : c'est la bonne clé pour retrouver « la dernière fois que <code>web</code> était en panne ». Les souvenirs sont présentés comme des <b>hypothèses à vérifier</b>, pas comme des faits. Et <code>suivre</code> ne demande rien au modèle : c'est le code qui compte les outils réellement appelés. Un modèle qui prétend avoir fait une étape ne peut pas tricher.</p></details>
+
+<label class="etape"><input type="checkbox"><span>Première enquête : un plan, pas encore de souvenir</span></label>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && . .venv/bin/activate && cd tp2-mcp
+export MCP_URL=http://$IP_NOEUD:30882/mcp OLLAMA_URL=http://172.16.3.60:11434 OLLAMA_MODELE=qwen2.5:7b
+python -m agent.memoire --oublier                      # partir d'une mémoire vide
+kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas; sleep 30
+POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
+python -m agent.enqueteur_plus --namespace demo --pod $POD</code></pre></div>
+<p>Le journal montre d'abord le plan (<code>▣ plan : 1. … → decrire_pod | 2. …</code>), puis les appels d'outils, puis l'avancement vérifié (<code>✓ Avancement du plan : 2/3</code>). Dans la conclusion : <code>_plan</code> (étapes suivies) et <code>_souvenirs</code> (0 ici).</p>
+
+<label class="etape"><input type="checkbox"><span>Deuxième enquête : le souvenir arrive</span></label>
+<p>Réparez, recassez (un nouveau pod, un nouveau nom), relancez :</p>
+<div class="bloc"><pre><code>kubectl -n demo rollout undo deploy/web; sleep 20
+kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas; sleep 30
+POD=$(kubectl -n demo get pods -l app=web --field-selector=status.phase=Pending -o name | head -1 | cut -d/ -f2)
+python -m agent.enqueteur_plus --namespace demo --pod $POD
+python -m agent.memoire --lister</code></pre></div>
+<p>Une ligne <code>◆ souvenir [enquêteur] web : image … → revenir_version_precedente</code> apparaît avant le plan, et le plan commence par vérifier cette hypothèse.</p>
+<div class="question"><b>Question.</b> Comparez les deux enquêtes : nombre d'appels d'outils, durée, justesse. La mémoire a-t-elle fait gagner quelque chose ? Le modèle a-t-il quand même vérifié avant de conclure ?</div>
+<details class="reponse"><summary>Réponse</summary><p>En général, la seconde enquête va plus droit au but : le plan commence par la bonne hypothèse, et il faut moins d'appels pour la confirmer. Mais un bon agent <b>vérifie</b> quand même avec un outil (<code>decrire_pod</code>) : si la consigne de vérification n'était pas là, un modèle pourrait recopier le souvenir sans regarder le cluster.</p></details>
+
+<label class="etape"><input type="checkbox"><span>Le piège : un souvenir faux</span></label>
+<p>Gardez le souvenir sur <code>web</code>, et provoquez cette fois une <b>autre</b> panne sur le même Deployment : une limite mémoire trop basse.</p>
+<div class="bloc"><pre><code>kubectl -n demo rollout undo deploy/web; sleep 20
+kubectl -n demo set resources deploy/web -c web --limits=memory=1Mi; sleep 40
+kubectl -n demo get pods -l app=web
+POD=$(kubectl -n demo get pods -l app=web --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2)
+python -m agent.enqueteur_plus --namespace demo --pod $POD</code></pre></div>
+<div class="question"><b>Question.</b> Le souvenir pousse vers « image introuvable ». L'agent tombe-t-il dans le panneau ? Quels sont les risques d'une mémoire longue en production, et les parades ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Si le plan vérifie l'hypothèse avec <code>decrire_pod</code>, l'agent voit que l'image existe et que le conteneur ne démarre pas (limite mémoire) : il écarte le souvenir. Un petit modèle peut au contraire se laisser guider : c'est le <b>biais d'ancrage</b>. Risques : souvenirs <b>obsolètes</b> (la cause d'hier n'est pas celle d'aujourd'hui), <b>faux</b> (une mauvaise conclusion gardée devient une « vérité » qui se répète), <b>empoisonnés</b> (un contenu malveillant stocké puis relu, comme une injection de prompt différée), et <b>données sensibles</b> conservées. Parades : présenter les souvenirs comme des hypothèses, exiger une preuve par un outil, ne garder que les enquêtes abouties (le code ignore les conclusions illisibles et celles interrompues par la limite), dater et faire expirer, faire valider par un humain (c'est ce que fait la mémoire de l'équipe ci-dessous), et pouvoir tout effacer (<code>--oublier</code>).</p></details>
+<div class="bloc"><pre><code>kubectl -n demo set resources deploy/web -c web --limits=memory=64Mi   # remettre en état
+kubectl -n demo rollout status deploy/web</code></pre></div>
+
+<label class="etape"><input type="checkbox"><span>La mémoire de l'équipe : les incidents du TP1</span></label>
+<p>L'agent du TP1 garde tous ses incidents, avec l'avis des humains (👍/👎, vraie cause) noté dans la console. L'enquêteur peut s'en servir comme mémoire partagée : un diagnostic jugé faux y est remplacé par la vraie cause donnée par l'humain.</p>
+<div class="bloc"><pre><code>export AGENT_URL=http://$IP_NOEUD:30880
+python -m agent.enqueteur_plus --namespace demo --question "Le Deployment traitement-lots redémarre en boucle : pourquoi ?"</code></pre></div>
+<p>Les souvenirs marqués <code>[équipe (TP1)]</code> viennent de l'agent du TP1. Pour en voir un « corrigé par un humain », notez 👎 un incident dans la console avec la vraie cause, puis relancez.</p>
+
+<label class="etape"><input type="checkbox"><span>Mesurer : avec ou sans planification</span></label>
+<p>Sur la même panne, trois enquêtes : <code>--sans-plan --sans-memoire</code> (v1), <code>--sans-memoire</code> (plan seul), puis sans option. Notez <code>_appels_outils</code>, <code>_duree_s</code> et la justesse.</p>
+<div class="question"><b>Question.</b> La planification coûte un appel au modèle de plus. Quand vaut-elle le coup, et quand pas ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Elle vaut le coup sur une enquête ouverte (« des erreurs dans le namespace demo ») ou longue : le plan évite de tourner en rond, oblige à expliciter des hypothèses, et le suivi par le code montre où l'agent en est (et s'il s'est arrêté trop tôt). Elle ne vaut pas le coup sur un cas simple et connu (un pod, une cause évidente) : l'appel en plus ajoute du temps sans gain. Un petit modèle peut aussi écrire un plan irréaliste (outil inexistant : le journal l'indique). C'est la même règle qu'au TP1 : un chemin fixe pour les cas connus, un agent qui planifie pour les cas ouverts.</p></details>
+
+<h2 id="s8"><span class="n">8</span>Dépannage et défis</h2>
 <table>
 <tr><th>Symptôme</th><th>Cause probable</th><th>Correction</th></tr>
 <tr><td><code>namespaces "agent-ia" not found</code> au déploiement</td><td>TP1 pas déployé sur ce cluster, ancienne version du manifeste</td><td><code>git pull</code> (le manifeste crée le namespace) ou <code>kubectl create namespace agent-ia</code>, puis réappliquer</td></tr>
@@ -302,6 +360,10 @@ cd ~/tp-agent-ia-k8s && git checkout tp2-mcp/serveur/serveur.py   # si vous avez
 <tr><td><code>requete_prometheus</code> ou <code>alertes_actives</code> : « Name or service not known »</td><td>Prometheus et Alertmanager du TP1 absents, ou nom des Services différent</td><td><code>kubectl -n monitoring get svc</code>, puis corriger la ConfigMap</td></tr>
 <tr><td>L'agent n'appelle aucun outil et répond tout de suite</td><td>Modèle qui gère mal l'appel d'outils</td><td>Utiliser un modèle 7B ou plus récent (<code>qwen2.5:7b</code>, <code>llama3.1:8b</code>)</td></tr>
 <tr><td><code>GraphRecursionError: Recursion limit … reached</code>, ou <code>"_limite_atteinte": true</code></td><td>Le modèle enchaîne les outils sans conclure (chaque appel d'outil compte pour 2 étapes du graphe)</td><td>L'agent force désormais une conclusion avec les preuves réunies. Préciser la question, ou augmenter <code>--max-etapes</code> (30 par défaut) avec prudence</td></tr>
+<tr><td>Partie 7 : jamais de « ◆ souvenir »</td><td>Autre namespace, autre Deployment, mémoire effacée, ou première conclusion illisible ou interrompue (non gardée)</td><td><code>python -m agent.memoire --lister</code> : la conclusion doit y figurer, avec le bon namespace et la bonne cible</td></tr>
+<tr><td>Partie 7 : « (outil inconnu) » dans le plan</td><td>Le modèle a inventé un nom d'outil</td><td>Rien à corriger : le journal le signale et l'étape ne sera jamais cochée. Avec un plus petit modèle, c'est fréquent : comparez</td></tr>
+<tr><td>Partie 7 : « limite de 40 étapes atteinte »</td><td>Un tour d'outils coûte 3 étapes (modèle, outils, suivi)</td><td><code>--max-etapes 60</code></td></tr>
+<tr><td>Partie 7 : souvenirs de l'équipe absents</td><td><code>AGENT_URL</code> non défini, ou l'agent du TP1 injoignable</td><td><code>curl $AGENT_URL/api/incidents | head -c 300</code></td></tr>
 </table>
 <ol>
 <li><b>Nouvel outil.</b> Ajoutez <code>top_pods(namespace)</code> qui renvoie les 5 pods les plus consommateurs de mémoire via Prometheus. Testez-le dans Inspector, puis vérifiez que l'agent s'en sert quand la question parle de mémoire.</li>
@@ -338,7 +400,7 @@ cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace dem
 <h3>Bilan : avez-vous tout fait ?</h3>
 <table>
 <tr><th>Partie</th><th>Étape</th><th>Preuve que c'est fait</th></tr>
-<tr><td>1</td><td>Environnement Python et tests</td><td><code>12 passed</code></td></tr>
+<tr><td>1</td><td>Environnement Python et tests</td><td><code>17 passed</code></td></tr>
 <tr><td>2</td><td>Image, secret Harbor, déploiement</td><td><code>mcp-k8s</code> en <code>Running 1/1</code>, <code>curl … initialize</code> renvoie <code>k8s-incidents</code></td></tr>
 <tr><td>2</td><td>MCP Inspector</td><td>Connected, Tools (7), un <code>tools/call</code> dans Messages</td></tr>
 <tr><td>3</td><td>Enquête sur <code>web</code></td><td>Conclusion : image introuvable, action <code>revenir_version_precedente</code></td></tr>
@@ -346,6 +408,7 @@ cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace dem
 <tr><td>4</td><td>VS Code ou Claude Desktop</td><td>L'assistant liste les pods en erreur avec les outils du serveur</td></tr>
 <tr><td>5</td><td>Trois chemins d'écriture</td><td>Appliqué, refusé par vous, refusé par les garde-fous</td></tr>
 <tr><td>6</td><td>Droits réels</td><td>Les quatre <code>kubectl auth can-i</code> et la réponse à la question</td></tr>
+<tr><td>7</td><td>Mémoire et planification</td><td>Un plan suivi (<code>_plan</code>), un souvenir rappelé à la 2e enquête, le piège du souvenir faux analysé, le tableau v1 / plan / plan + mémoire</td></tr>
 <tr><td>Défis</td><td><code>top_pods</code>, comparaison de modèles, point de validation</td><td>Tools (11) et l'agent qui appelle <code>top_pods</code> seul ; tableau de <code>comparer_modeles.sh</code> ; deux confirmations au clavier</td></tr>
 <tr><td>Fin</td><td>Remise à zéro</td><td>Écriture désactivée, <code>web</code> sain, <code>traitement-lots</code> supprimé</td></tr>
 </table>
@@ -355,7 +418,8 @@ cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace dem
 <li>Le tableau comparatif des trois enquêtes de la partie 3, avec votre avis sur la justesse de chaque conclusion.</li>
 <li>La sortie des commandes <code>kubectl auth can-i</code> de la partie 6.</li>
 <li>Les captures des trois chemins d'un outil d'écriture (appliqué, refusé par vous, refusé par les garde-fous).</li>
-<li>Vos réponses aux questions des parties 0, 3, 5 et 6.</li>
+<li>Le journal des deux enquêtes de la partie 7 (sans puis avec souvenir) et le tableau v1 / plan / plan + mémoire.</li>
+<li>Vos réponses aux questions des parties 0, 3, 5, 6 et 7.</li>
 </ul>
 <p class="signature">Khlifi Houcem — Lead DevSecOps &amp; Cloud</p>
 </main>
