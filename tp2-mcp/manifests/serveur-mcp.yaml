@@ -62,6 +62,8 @@ spec:
       labels: {app: mcp-k8s}
     spec:
       serviceAccountName: mcp-k8s
+      imagePullSecrets:
+        - name: harbor          # secret du registre privé (étape 2.2), namespace agent-ia
       containers:
         - name: mcp
           image: IMAGE_MCP
