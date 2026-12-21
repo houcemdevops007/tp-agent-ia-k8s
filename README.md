@@ -4,6 +4,7 @@
 |---|---|---|
 | Avant | `tp0.html` — TP0 installation de la VM des outils partagés (Langfuse, MLflow, n8n) | `vm-outils/` |
 | 1 | `tp1.html` — TP1 agent d'incidents (Prometheus, Alertmanager, Ollama, emails) ; partie 9 : console et opérateur | `agent/`, `console/`, `manifests/` |
+| 1 bis | `bedrock.html` — annexe du TP1 : l'agent avec Amazon Bedrock (console AWS, clé d'API, CloudWatch, CloudTrail, coûts) | `bedrock/`, `assets/bedrock/` |
 | 2 | `tp2.html` — TP2 serveur MCP, agent LangGraph, mémoire longue et planification | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
 | 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
@@ -38,7 +39,7 @@ Prometheus (règles) → Alertmanager → agent IA (Python + Ollama) → emails 
 | `manifests/05-console.yaml` | Console web + opérateur kopf (un pod, deux conteneurs, NodePort 30881) |
 | `manifests/06-configuration-agent.yaml` | Configuration de départ de l'agent |
 | `console/` | Opérateur (`operateur.py`), API et page de la console (`web.py`, `static/index.html`), tests |
-| `tp/` | Source de l'énoncé et `build.py` qui régénère `tp1.html` |
+| `tp/` | Source de l'énoncé et `build.py` qui régénère `tp1.html` et `bedrock.html` |
 
 Garde-fous de l'agent : liste blanche de 5 actions, namespaces autorisés, bornes (mémoire ≤ 1 Gi,
 réplicas 1–5), validation humaine par lien à jeton unique valable 1 h, compte de service sans accès aux Secrets.
