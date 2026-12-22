@@ -87,10 +87,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 <p>Ce TP ajoute une capacité à l'agent du TP1. On commence donc par l'améliorer, en deux temps : un <b>stockage persistant</b> pour ne plus perdre l'historique des incidents, puis la version 2.0 de l'<b>agent</b> (<code>agent-ia</code>) et de la <b>console</b>, avec le module MCP <b>désactivé</b> : l'agent se comporte exactement comme au TP1. Vous déploierez le serveur MCP en partie 2 et activerez le module en partie 3.2.</p>
 <h3>Ce qui change dans le fonctionnement de l'agent</h3>
 <p>Au TP1, l'agent reçoit toujours <b>le même paquet de faits</b>, choisi d'avance par le développeur : état du pod, événements, logs, limites. Si la réponse est ailleurs, le modèle ne peut pas aller la chercher : il devine, ou il dit qu'il manque une information. Au TP2, il <b>va la chercher</b>.</p>
-<div class="bloc"><pre><code>TP1   alerte → le code collecte les faits        → le modèle conclut
-TP2   alerte → le modèle cherche ⇄ outils MCP    → le modèle conclut
-
-puis, dans les deux cas : garde-fous → email et console → vous approuvez → action</code></pre></div>
+<figure class="schema"><a href="assets/tp2-agent-v1-v2.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp2-agent-v1-v2.png" alt="Un seul agent IA, deux versions. V1, TP1 : alerte, le code collecte les faits, le modèle conclut ; rapide et prévisible, mais toujours les mêmes faits. V2, TP2 : alerte, puis une boucle entre le modèle et les outils MCP (pods, logs, historique, Prometheus), et le modèle conclut ; s'adapte à la panne, mais plus lent. Ce qui ne change jamais : garde-fous, accord humain, action." width="1536" height="1024" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Dans la V2, le modèle et les outils se répondent autant de fois que nécessaire. C'est le modèle qui décide d'arrêter la boucle et de conclure. Cliquez pour agrandir.</figcaption></figure>
 <p><b>Exemple : l'image <code>nginx:9.99-nexiste-pas</code> est introuvable.</b></p>
 <table>
 <tr><th></th><th>Agent du TP1</th><th>Agent du TP2</th></tr>
