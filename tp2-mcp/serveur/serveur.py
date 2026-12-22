@@ -34,7 +34,8 @@ mcp = FastMCP(
     "k8s-incidents",
     instructions=(
         "Outils pour enquêter sur les incidents d'un cluster Kubernetes. Commencez par alertes_actives ou "
-        "lister_pods_en_erreur, puis decrire_pod et logs_pod sur le pod concerné, "
+        "lister_pods_en_erreur, puis decrire_pod sur le pod concerné. Ensuite : historique_deployment "
+        "(image introuvable), memoire_pod et logs_pod (OOMKilled), logs_pod (plantage), "
         "et lire_ressource si la cause est ailleurs (volume, réseau, nœud, quota). Les outils d'écriture, "
         "quand ils sont activés, demandent une confirmation humaine."
     ),
@@ -50,7 +51,16 @@ LECTURE = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
 def _json(donnees) -> str:
-    return json.dumps(donnees, ensure_ascii=False, indent=1, default=str)
+    return json.dumps(donnees, ensure_ascii=False, default=str)      # compact : chaque espace serait relu à chaque tour
+
+
+def _regrouper(evenements: list[str]) -> list[str]:
+    """Les événements répétés (« Pulled … in 529ms », « … in 541ms ») deviennent une ligne avec leur nombre."""
+    vus: dict[str, list] = {}
+    for e in evenements:
+        cle = re.sub(r"\d+(\.\d+)?(ms|s|m)\b", "N", e)
+        vus.setdefault(cle, [e, 0])[1] += 1
+    return [e if n == 1 else f"{e} (×{n})" for e, n in vus.values()]
 
 
 # ================================================================= outils de lecture
@@ -79,18 +89,49 @@ def lister_pods_en_erreur(namespace: str = "") -> str:
 def decrire_pod(namespace: str, pod: str) -> str:
     """Faits sur un pod : état de chaque conteneur (raison d'attente, dernier arrêt, code de sortie),
     limites de ressources, événements récents, Deployment propriétaire et dernières lignes de logs."""
-    return _json(k8s.faits_du_pod(namespace, pod, lignes_logs=20))
+    faits = k8s.faits_du_pod(namespace, pod, lignes_logs=20)
+    faits["evenements"] = _regrouper(faits.get("evenements", []))
+    return _json(faits)
+
+
+@mcp.tool(annotations=LECTURE)
+def memoire_pod(namespace: str, pod: str) -> str:
+    """Tout pour choisir une limite mémoire après un OOMKilled : pour chaque conteneur, limite et demande actuelles,
+    commande lancée (elle dit souvent le besoin : --vm-bytes, -Xmx, --max-old-space-size…), dernier arrêt et pic mesuré sur 1 h."""
+    p = k8s._core().read_namespaced_pod(pod, namespace)
+    try:
+        r = httpx.get(f"{PROMETHEUS_URL}/api/v1/query", timeout=10, params={"query":
+                      "max by (container) (max_over_time(container_memory_working_set_bytes"
+                      f'{{namespace={json.dumps(namespace)},pod={json.dumps(pod)},container!=""}}[1h]))'})
+        pics = {s["metric"].get("container"): f"{float(s['value'][1]) / 2**20:.0f}Mi" for s in r.json()["data"]["result"]}
+    except (httpx.HTTPError, ValueError, KeyError):
+        pics = {}
+    arrets = {s.name: s.last_state.terminated.reason for s in p.status.container_statuses or [] if s.last_state and s.last_state.terminated}
+    conteneurs = []
+    for c in p.spec.containers:
+        res = c.resources
+        commande = " ".join([*(c.command or []), *(c.args or [])])[:300]
+        conteneurs.append({
+            "conteneur": c.name, "limite": ((res and res.limits) or {}).get("memory", "aucune"),
+            "demande": ((res and res.requests) or {}).get("memory", "aucune"),
+            "commande": re.sub(r"(?i)((?:pass|secret|token|key)\S*[= ])\S+", r"\1«masqué»", commande) or "celle de l'image",
+            "dernier_arret": arrets.get(c.name), "pic_mesure_1h": pics.get(c.name, "aucune mesure")})
+    return _json({"conteneurs": conteneurs,
+                  "a_savoir": "Après un OOMKilled, le vrai besoin dépasse la limite : le pic mesuré ne peut pas la dépasser, "
+                              "et un arrêt rapide peut échapper à la mesure."})
 
 
 @mcp.tool(annotations=LECTURE)
 def logs_pod(namespace: str, pod: str, precedent: bool = True, lignes: int = 50) -> str:
     """Dernières lignes de logs d'un pod. precedent=True lit le conteneur qui vient de planter
     (comme kubectl logs --previous) ; utile en CrashLoopBackOff."""
-    lignes = max(5, min(lignes, 200))
-    try:
-        return k8s._core().read_namespaced_pod_log(pod, namespace, previous=precedent, tail_lines=lignes) or "(logs vides)"
-    except client.ApiException as e:
-        return f"logs indisponibles ({e.status}) : {e.reason}" + (" ; réessayer avec precedent=False" if precedent else "")
+    lignes, erreur = max(5, min(lignes, 200)), ""
+    for prec in ((True, False) if precedent else (False,)):      # pas de conteneur précédent : on lit l'actuel, sans tour de plus
+        try:
+            return k8s._core().read_namespaced_pod_log(pod, namespace, previous=prec, tail_lines=lignes) or "(logs vides)"
+        except client.ApiException as e:
+            erreur = f"logs indisponibles ({e.status}) : {e.reason}"
+    return erreur
 
 
 @mcp.tool(annotations=LECTURE)
@@ -115,7 +156,10 @@ def historique_deployment(namespace: str, deployment: str) -> str:
         revisions.append({"revision": int((rs.metadata.annotations or {}).get("deployment.kubernetes.io/revision", 0)),
                           "replicaset": rs.metadata.name, "pods_prets": rs.status.ready_replicas or 0,
                           "images": [c.image for c in rs.spec.template.spec.containers]})
-    return _json(sorted(revisions, key=lambda r: r["revision"]))
+    revisions.sort(key=lambda r: r["revision"])
+    if revisions:
+        revisions[-1]["actuelle"] = True
+    return _json(revisions[-6:])
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
@@ -215,7 +259,8 @@ if ECRITURE:
     @mcp.tool(annotations=ECRIT)
     async def revenir_version_precedente(namespace: str, deployment: str, ctx: Context) -> str:
         """Remet les images de la révision précédente du Deployment. Demande une confirmation humaine."""
-        return await _action(ctx, "revenir_version_precedente", {}, namespace, deployment)
+        return await _action(ctx, "revenir_version_precedente", {"images": k8s.images_precedentes(namespace, deployment)},
+                             namespace, deployment)
 
     @mcp.tool(annotations=ECRIT)
     async def augmenter_memoire(namespace: str, deployment: str, conteneur: str, memoire: str, ctx: Context) -> str:

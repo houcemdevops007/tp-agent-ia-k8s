@@ -107,6 +107,28 @@ async def test_client_sans_elicitation(cluster):
         assert r.startswith("NON APPLIQUÉ") and cluster == []
 
 
+def test_memoire_pod(monkeypatch):
+    stress = N(name="stress", command=["stress"], args=["--vm-bytes", "64M", "--token=abc"],
+               resources=N(limits={"memory": "32Mi"}, requests=None))
+    pod = N(spec=N(containers=[stress]), status=N(container_statuses=[
+        N(name="stress", last_state=N(terminated=N(reason="OOMKilled")))]))
+    monkeypatch.setattr(k8s, "_core", lambda: N(read_namespaced_pod=lambda *_: pod))
+    monkeypatch.setattr(serveur.httpx, "get", lambda *a, **k: N(json=lambda: {"data": {"result": [
+        {"metric": {"container": "stress"}, "value": [0, str(31 * 2**20)]}]}}))
+    c = json.loads(serveur.memoire_pod("demo", "p"))["conteneurs"][0]
+    assert (c["limite"], c["dernier_arret"], c["pic_mesure_1h"]) == ("32Mi", "OOMKilled", "31Mi")
+    assert "--vm-bytes 64M" in c["commande"] and "abc" not in c["commande"]
+
+    def panne(*a, **k):
+        raise serveur.httpx.ConnectError("absent")
+    monkeypatch.setattr(serveur.httpx, "get", panne)                       # Prometheus absent : le reste est donné quand même
+    assert json.loads(serveur.memoire_pod("demo", "p"))["conteneurs"][0]["pic_mesure_1h"] == "aucune mesure"
+
+
+def test_evenements_regroupes():
+    assert serveur._regrouper(["Pulled in 529ms (529ms)", "Pulled in 541ms (541ms)", "BackOff"]) == ["Pulled in 529ms (529ms) (×2)", "BackOff"]
+
+
 PVC = {"kind": "PersistentVolumeClaim", "metadata": {"name": "archives-donnees", "namespace": "demo", "uid": "x",
        "managedFields": [{"a": 1}], "annotations": {"kubectl.kubernetes.io/last-applied-configuration": "{}"}},
        "spec": {"storageClassName": "disque-rapide"}, "status": {"phase": "Pending"}}
