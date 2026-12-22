@@ -83,8 +83,48 @@ details.fichier .contenu{padding:4px 16px 16px}
 
 <main class="page">
 
-<h2 id="depart"><span class="n">→</span>Pour commencer : mettre à jour l'agent et la console</h2>
+<h2 id="depart"><span class="n">→</span>Pour commencer : pourquoi et comment mettre à jour l'agent et la console</h2>
 <p>Ce TP ajoute une capacité à l'agent du TP1. On commence donc par l'améliorer, en deux temps : un <b>stockage persistant</b> pour ne plus perdre l'historique des incidents, puis la version 2.0 de l'<b>agent</b> (<code>agent-ia</code>) et de la <b>console</b>, avec le module MCP <b>désactivé</b> : l'agent se comporte exactement comme au TP1. Vous déploierez le serveur MCP en partie 2 et activerez le module en partie 3.2.</p>
+<h3>Ce qui change dans le fonctionnement de l'agent</h3>
+<p>Au TP1, l'agent reçoit toujours <b>le même paquet de faits</b>, choisi d'avance par le développeur : état du pod, événements, logs, limites. Si la réponse est ailleurs, le modèle ne peut pas aller la chercher : il devine, ou il dit qu'il manque une information. Au TP2, il <b>va la chercher</b>.</p>
+<div class="bloc"><pre><code>TP1   alerte → le code collecte les faits        → le modèle conclut
+TP2   alerte → le modèle cherche ⇄ outils MCP    → le modèle conclut
+
+puis, dans les deux cas : garde-fous → email et console → vous approuvez → action</code></pre></div>
+<p><b>Exemple : l'image <code>nginx:9.99-nexiste-pas</code> est introuvable.</b></p>
+<table>
+<tr><th></th><th>Agent du TP1</th><th>Agent du TP2</th></tr>
+<tr><td>Ce qu'il voit</td><td><code>ImagePullBackOff</code>, le nom de l'image, les événements</td><td>La même chose, puis il demande <code>historique_deployment</code></td></tr>
+<tr><td>Ce qu'il apprend en plus</td><td>Rien : le paquet est fixe</td><td>La révision précédente utilisait <code>nginx:1.27</code>, et ses pods sont prêts</td></tr>
+<tr><td>Sa proposition</td><td>Revenir en arrière, parce que l'image est introuvable</td><td>Revenir en arrière, <b>preuve à l'appui</b> : la version d'avant fonctionne</td></tr>
+</table>
+<p>L'action est la même, mais vous savez pourquoi elle va marcher au moment d'approuver.</p>
+<table>
+<tr><th></th><th>TP1</th><th>TP2 (module MCP activé)</th><th>Mieux au TP2 ?</th></tr>
+<tr><td>Choix des faits</td><td>Le code, toujours les mêmes</td><td>Le modèle, selon ce qu'il trouve</td><td>Oui : s'adapte à la panne</td></tr>
+<tr><td>Sources</td><td>Le pod en alerte</td><td>Aussi l'historique du Deployment, Prometheus, les autres pods, les autres alertes</td><td>Oui</td></tr>
+<tr><td>Ajouter une source</td><td>Modifier et redéployer l'agent</td><td>Ajouter un outil au serveur MCP : l'agent le découvre seul</td><td>Oui</td></tr>
+<tr><td>Transparence</td><td>Faits et réponse du modèle</td><td>Chaque étape du raisonnement, visible en direct dans la fiche</td><td>Oui</td></tr>
+<tr><td>Historique des incidents</td><td>Perdu avec le pod</td><td>Conservé (volume persistant)</td><td>Oui</td></tr>
+<tr><td>Garde-fous, accord humain</td><td>Oui</td><td>Oui, le même code</td><td>Identique</td></tr>
+<tr><td>Durée</td><td>1 appel au modèle</td><td>1 appel par tour, plus 1 pour conclure</td><td><b>Non</b> : plus lent</td></tr>
+<tr><td>Prévisibilité</td><td>Toujours le même chemin</td><td>Le chemin varie ; un petit modèle peut mal choisir ses outils</td><td><b>Non</b></td></tr>
+<tr><td>Si le serveur MCP est en panne</td><td>–</td><td>L'agent revient seul au chemin du TP1</td><td>Pas de perte</td></tr>
+</table>
+<div class="note"><b>À retenir.</b> Pour une panne simple et connue, l'agent du TP1 suffit et répond plus vite. Le TP2 est utile quand la cause n'est pas dans le pod lui-même. C'est pour cela que le module s'active et se coupe dans la console, au lieu de remplacer l'ancien chemin.</div>
+
+<h3>Pourquoi mettre à jour l'agent et la console</h3>
+<p>Le serveur MCP apporte des outils, mais l'agent du TP1 <b>ne sait pas s'en servir</b> : son image ne contient ni client MCP, ni boucle. Déployer le serveur seul ne changerait rien au traitement des alertes.</p>
+<table>
+<tr><th>Ce qu'on met à jour</th><th>Ce qui est ajouté</th><th>Sans cette mise à jour</th></tr>
+<tr><td><b>Agent</b> (<code>agent-ia:2.0</code>)</td><td>Le module <code>enquete.py</code>, LangGraph (la boucle), le client MCP ; plus de mémoire pour les charger (512Mi)</td><td>L'agent ignore le serveur MCP et reste au TP1</td></tr>
+<tr><td><b>Console</b> (<code>agent-ia-console:2.0</code>)</td><td>L'interrupteur du module, l'enquête dessinée dans la fiche d'incident, la comparaison avec et sans MCP</td><td>Aucun moyen d'activer le module ni de voir l'enquête depuis l'interface</td></tr>
+<tr><td><b>CRD</b> (<code>04-crds.yaml</code>)</td><td>Le champ <code>mcp</code> de la ConfigurationAgent</td><td>Kubernetes retire ce champ inconnu : l'interrupteur ne resterait pas activé</td></tr>
+<tr><td><b>Stockage</b> (PVC)</td><td>Un disque pour la base des incidents</td><td>L'historique serait effacé par la mise à jour elle-même</td></tr>
+</table>
+<p>L'agent et la console vont donc <b>ensemble</b> : ils partagent les mêmes réglages et la même description d'un incident.</p>
+
+<h3>Le plan</h3>
 <div class="bloc"><pre><code>Départ, A     volume persistant (PVC)         l'historique des incidents survit au pod
 Départ, B     agent-ia 2.0 + console 2.0      module MCP désactivé = comme au TP1
 Partie 2      serveur MCP (pod mcp-k8s)       les outils existent, l'agent ne s'en sert pas encore
@@ -193,13 +233,7 @@ kubectl -n demo rollout undo deploy/web</code></pre></div>
 </table>
 <p>Le serveur réutilise tel quel le code du TP1 (<code>agent/app/k8s.py</code>) : collecte des faits, garde-fous et actions. MCP ne remplace pas ce code, il le rend accessible à d'autres clients.</p>
 <div class="note"><b>Est-ce un nouvel agent ?</b> Non. C'est l'agent du TP1 avec un module de plus, <code>agent/app/enquete.py</code>, qu'on active dans la console à l'étape 3.2. Le TP3 lui ajoutera les runbooks, de la même façon.</div>
-<table>
-<tr><th>Quand une alerte arrive</th><th>TP1</th><th>TP2 (module MCP activé)</th></tr>
-<tr><td>Qui choisit les faits</td><td>Le code : toujours le même paquet</td><td><b>Le modèle</b>, outil par outil, selon ce qu'il trouve</td></tr>
-<tr><td>Comment</td><td>Fonction <code>faits_du_pod</code></td><td>Boucle LangGraph + outils du serveur MCP</td></tr>
-<tr><td>Diagnostic, garde-fous, email, approbation</td><td colspan="2">Identiques : même code</td></tr>
-<tr><td>Si MCP est en panne</td><td>–</td><td>L'agent revient tout seul au chemin du TP1</td></tr>
-</table>
+<p>La comparaison complète entre l'agent du TP1 et celui du TP2 est au <a href="#depart">début du TP</a>.</p>
 <div class="question"><b>Question.</b> L'agent du TP1 appelait déjà Kubernetes. Qu'apporte le fait de passer par un serveur MCP plutôt que par des fonctions Python appelées directement ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Le découplage. Les outils sont écrits, sécurisés (RBAC, garde-fous) et déployés une seule fois, par l'équipe qui connaît Kubernetes. N'importe quel client peut ensuite les utiliser : l'agent maison, l'IDE d'un développeur, un assistant de chat. Changer de modèle ou de framework d'agent ne demande pas de réécrire les outils, et inversement. C'est le même principe qu'une API REST, mais avec une description que le modèle lit pour savoir quand et comment appeler chaque outil.</p></details>
 
