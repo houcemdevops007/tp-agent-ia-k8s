@@ -77,11 +77,62 @@ details.fichier .contenu{padding:4px 16px 16px}
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="index.html">↖ Formation</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s3-2">3.2 · Dans l'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Mémoire et plan</a><a href="#s8">8 · Dépannage</a>
+<a href="index.html">↖ Formation</a><a href="#depart">→ Mise à jour</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s3-2">3.2 · Dans l'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Mémoire et plan</a><a href="#s8">8 · Dépannage</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
 <main class="page">
+
+<h2 id="depart"><span class="n">→</span>Pour commencer : mettre à jour l'agent et la console</h2>
+<p>Ce TP ajoute une capacité à l'agent du TP1. On installe donc d'abord la version 2.0 de l'<b>agent</b> (<code>agent-ia</code>) et de la <b>console</b>, avec le module MCP <b>désactivé</b> : l'agent se comporte exactement comme au TP1. Vous déploierez le serveur MCP en partie 2 et activerez le module en partie 3.2.</p>
+<div class="bloc"><pre><code>Départ        agent-ia 2.0 + console 2.0      module MCP désactivé = comme au TP1
+Partie 2      serveur MCP (pod mcp-k8s)       les outils existent, l'agent ne s'en sert pas encore
+Partie 3.2    module MCP activé               l'agent enquête lui-même à chaque alerte</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Préparer les variables et le dépôt</span></label>
+<p>Si vous construisez les images sur un poste et lancez <code>kubectl</code> sur un autre, faites cette étape <b>sur les deux</b>.</p>
+<div class="bloc"><pre><code>export CANDIDAT=prenom-nom                 # le même qu'au TP1 : votre projet Harbor
+export IP_NOEUD=172.16.70.11               # l'adresse de votre nœud (kubectl get nodes -o wide)
+export IMAGE=registry.efi-academy.com/$CANDIDAT/agent-ia:2.0
+export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:2.0
+
+cd ~/tp-agent-ia-k8s && git pull
+ls agent/app/enquete.py                    # le module du TP2 : doit exister, sinon git pull n'a pas abouti</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Construire et pousser les deux images</span></label>
+<div class="bloc"><pre><code>docker build --platform linux/amd64 -t $IMAGE agent/
+docker push $IMAGE
+
+docker build --platform linux/amd64 -f console/Dockerfile -t $IMAGE_CONSOLE .      # depuis la racine du dépôt
+docker push $IMAGE_CONSOLE</code></pre></div>
+<p>L'image de l'agent est plus longue à construire qu'au TP1 : elle contient maintenant LangGraph et le client MCP. Prenez toujours un <b>nouveau tag</b> quand le code change : avec un tag déjà utilisé, on ne sait plus quelle version tourne.</p>
+<label class="etape"><input type="checkbox"><span>Déployer</span></label>
+<div class="bloc"><pre><code># 1. les ressources personnalisées : la ConfigurationAgent gagne un champ « mcp »
+kubectl apply -f manifests/04-crds.yaml
+
+# 2. l'agent
+sed -e "s#IMAGE_AGENT#$IMAGE#" -e "s#IP_DU_NOEUD#$IP_NOEUD#" manifests/03-agent.yaml | kubectl apply -f -
+kubectl -n agent-ia rollout status deploy/agent-ia
+
+# 3. la console et l'opérateur
+sed "s#IMAGE_CONSOLE#$IMAGE_CONSOLE#" manifests/05-console.yaml | kubectl apply -f -
+kubectl -n agent-ia rollout status deploy/agent-ia-console</code></pre></div>
+<div class="attention">Ne réappliquez <b>pas</b> <code>06-configuration-agent.yaml</code> : il remettrait votre modèle et vos consignes à leur valeur de départ. Vos réglages, vos règles et vos secrets sont conservés. L'<b>historique des incidents</b>, lui, repart de zéro : il est dans un volume <code>emptyDir</code>, effacé quand le pod de l'agent est remplacé. Exportez d'abord ce que vous voulez garder (captures, diagnostics notés). Première installation de la console ? Faites la partie 9.3 du TP1, avec les tags <code>2.0</code>.</div>
+<label class="etape"><input type="checkbox"><span>Vérifier les versions</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia get deploy agent-ia agent-ia-console -o wide          # images en :2.0, READY 1/1
+kubectl -n agent-ia exec deploy/agent-ia -- ls app/enquete.py             # le module est dans le pod
+kubectl -n agent-ia get confagent                                         # une colonne MCP est apparue (vide)</code></pre></div>
+<p>Rechargez la console sans cache (Ctrl+F5, ou Cmd+Maj+R sur Mac) :</p>
+<ul>
+<li>page <b>Agent et prompt</b> : une rubrique « Modules de l'agent », avec « TP2 · Enquête avec les outils MCP » sur <b>désactivée</b>. Laissez-la ainsi ;</li>
+<li>à droite, « Synchronisation » : Enquête MCP « désactivée : faits choisis par le code » ;</li>
+<li>page <b>Intégrations</b> : carte « Serveur MCP (TP2) » <b>injoignable</b>. C'est normal, le serveur n'existe pas encore.</li>
+</ul>
+<label class="etape"><input type="checkbox"><span>Vérifier que l'agent marche comme avant</span></label>
+<div class="bloc"><pre><code>kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas
+# 1 à 2 minutes plus tard : l'incident apparaît dans la console, l'email arrive
+kubectl -n demo rollout undo deploy/web</code></pre></div>
+<p>La fiche doit montrer le chemin du TP1 : faits collectés, diagnostic, garde-fous, email, <b>sans</b> enquête MCP. <b>Gardez cet incident</b> (une capture de la fiche suffit) : à l'étape 3.2, vous comparerez avec la même panne, module activé. L'activation se fait à chaud, sans redémarrer le pod, donc sans perdre l'historique.</p>
+<div class="question"><b>Question.</b> Pourquoi mettre à jour l'agent avec le module désactivé, au lieu de tout activer d'un coup ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Pour ne changer qu'une chose à la fois. Si quelque chose casse maintenant, c'est la nouvelle version ; si cela casse à l'étape 3.2, c'est le module ou le serveur MCP. On appelle ce réglage un <i>feature flag</i> : on <b>déploie</b> le code, puis on <b>active</b> la fonction quand on est prêt, et on la coupe en un clic en cas de problème, sans redéployer.</p></details>
 
 <h2 id="s0"><span class="n">0</span>Ce que MCP change</h2>
 <p>Le <b>Model Context Protocol</b> (MCP) est un protocole ouvert qui standardise la façon dont une application d'IA accède à des outils et à des données. On écrit une fois un <b>serveur MCP</b> qui expose des capacités ; n'importe quel <b>client MCP</b> (un agent maison, VS Code, Claude Desktop, un IDE…) peut ensuite s'en servir.</p>
@@ -256,24 +307,12 @@ vus = enquete.faits_pour_diagnostic(res, faits) if res else faits
 d = llm.diagnostiquer(alerte, vus, …)                     # TP1 : inchangé
 d["parametres"] = k8s.valider(d["action"], …, faits)      # TP1 : inchangé</code></pre></div>
 <p>Le modèle travaille donc en deux temps : il <b>cherche</b> (avec des outils, sans rien décider), puis il <b>conclut</b> (sans outil, en JSON). Un petit modèle s'en sort mieux avec une consigne à la fois.</p>
-<label class="etape"><input type="checkbox"><span>Mettre à jour l'agent et la console</span></label>
-<p>Inutile si vos images contiennent déjà le module. Pour le savoir : <code>kubectl -n agent-ia exec deploy/agent-ia -- ls app/enquete.py</code>.</p>
-<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && git pull
-export IMAGE=registry.efi-academy.com/$CANDIDAT/agent-ia:2.0
-export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:2.0
-docker build --platform linux/amd64 -t $IMAGE agent/ && docker push $IMAGE
-docker build --platform linux/amd64 -f console/Dockerfile -t $IMAGE_CONSOLE . && docker push $IMAGE_CONSOLE
-
-kubectl apply -f manifests/04-crds.yaml
-sed -e "s#IMAGE_AGENT#$IMAGE#" -e "s#IP_DU_NOEUD#$IP_NOEUD#" manifests/03-agent.yaml | kubectl apply -f -
-sed "s#IMAGE_CONSOLE#$IMAGE_CONSOLE#" manifests/05-console.yaml | kubectl apply -f -
-kubectl -n agent-ia rollout status deploy/agent-ia && kubectl -n agent-ia rollout status deploy/agent-ia-console</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Activer le module</span></label>
-<p>Console, page <b>Intégrations</b> : la carte « Serveur MCP (TP2) » doit être « connecté ». Puis page <b>Agent et prompt</b>, « Modules de l'agent » : <b>TP2 · Enquête avec les outils MCP</b> sur <b>activée</b>, 5 tours, <b>Enregistrer</b>. Attendez que la synchronisation affiche « à jour » (jusqu'à 2 min).</p>
+<p>L'agent et la console sont déjà en version 2.0 (étape <a href="#depart">Pour commencer</a>) : il n'y a rien à redéployer. Dans la console, page <b>Intégrations</b>, la carte « Serveur MCP (TP2) » doit maintenant être « connecté ». Puis page <b>Agent et prompt</b>, « Modules de l'agent » : <b>TP2 · Enquête avec les outils MCP</b> sur <b>activée</b>, 5 tours, <b>Enregistrer</b>. Attendez que la synchronisation affiche « à jour » (jusqu'à 2 min).</p>
 <div class="bloc"><pre><code># la même chose sans l'interface
 kubectl -n agent-ia patch confagent agent --type merge -p '{"spec":{"mcp":{"actif":true,"tours":5}}}'
 kubectl -n agent-ia get confagent                          # colonne MCP = true
-# sans la console (partie 9 du TP1 pas faite) :
+# sans la console (redémarre le pod, donc efface l'historique des incidents) :
 kubectl -n agent-ia set env deploy/agent-ia MCP_ACTIF=oui</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Provoquer une panne et suivre l'enquête</span></label>
 <div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s
@@ -284,6 +323,7 @@ kubectl -n agent-ia logs deploy/mcp-k8s -f                         # dans un sec
 <ul>
 <li>La <b>chronologie</b> donne chaque tour et sa durée, puis « Diagnostic du modèle » et « Garde-fous », comme au TP1.</li>
 <li>L'<b>email</b> liste les outils appelés avant la proposition.</li>
+<li>Comparez avec l'incident gardé au départ : qui a choisi les faits, combien d'appels au modèle, quelle durée ?</li>
 <li>Le bouton <b>Refaire le diagnostic sans MCP</b>, en bas de la fiche, rejoue le chemin du TP1 sur le même incident : comparez.</li>
 </ul>
 <label class="etape"><input type="checkbox"><span>Couper MCP : l'agent doit continuer</span></label>
