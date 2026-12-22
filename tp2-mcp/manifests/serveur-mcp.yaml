@@ -26,6 +26,29 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [patch]
+  # outil lire_ressource : les types de serveur/ressources.py. Ni secrets, ni configmaps : si le code avait un défaut,
+  # l'API refuserait quand même.
+  - apiGroups: [""]
+    resources: [services, persistentvolumeclaims, persistentvolumes, nodes, resourcequotas]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [statefulsets, daemonsets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

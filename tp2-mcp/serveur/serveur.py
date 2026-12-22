@@ -19,11 +19,13 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from app import k8s  # le code du TP1 : collecte des faits, garde-fous, actions
+from serveur import ressources
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090")
 ALERTMANAGER_URL = os.environ.get("ALERTMANAGER_URL", "http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093")
 ECRITURE = os.environ.get("MCP_ECRITURE", "false").lower() == "true"
 RAG_DSN = os.environ.get("RAG_DSN", "")
+RESSOURCE_MAX = 5000      # caractères renvoyés par lire_ressource
 ANOMALIES_URL = os.environ.get("ANOMALIES_URL", "").rstrip("/")
 NAMESPACES_SYSTEME = {"kube-system", "kube-public", "kube-node-lease", "monitoring", "agent-ia", "mailpit"}
 HOTES = [h for h in os.environ.get("MCP_HOTES_AUTORISES", "localhost:*,127.0.0.1:*").split(",") if h]
@@ -32,7 +34,8 @@ mcp = FastMCP(
     "k8s-incidents",
     instructions=(
         "Outils pour enquêter sur les incidents d'un cluster Kubernetes. Commencez par alertes_actives ou "
-        "lister_pods_en_erreur, puis decrire_pod et logs_pod sur le pod concerné. Les outils d'écriture, "
+        "lister_pods_en_erreur, puis decrire_pod et logs_pod sur le pod concerné, "
+        "et lire_ressource si la cause est ailleurs (volume, réseau, nœud, quota). Les outils d'écriture, "
         "quand ils sont activés, demandent une confirmation humaine."
     ),
     host="0.0.0.0",
@@ -137,6 +140,18 @@ def alertes_actives() -> str:
                 "resume": a.get("annotations", {}).get("summary", ""), "depuis": a.get("startsAt")}
                for a in r.json() if a["labels"].get("alertname") not in ("Watchdog", "InfoInhibitor")]
     return _json(alertes or "aucune alerte active")
+
+
+@mcp.tool(annotations=LECTURE)
+def lire_ressource(type: str, namespace: str = "", nom: str = "") -> str:
+    """Lit un objet Kubernetes AUTRE qu'un pod, quand la cause est hors du pod : volume bloqué (PersistentVolumeClaim,
+    StorageClass), réseau (Service, EndpointSlice, Ingress, NetworkPolicy), nœud (Node), quota (ResourceQuota),
+    contrôleur (Deployment, StatefulSet, DaemonSet, Job, CronJob, HorizontalPodAutoscaler).
+    Sans nom : la liste des objets de ce type. Avec nom : l'objet et ses événements.
+    Exemple : type="PersistentVolumeClaim", namespace="demo", nom="donnees"."""
+    r = ressources.lire(type, namespace, nom)
+    texte = r if isinstance(r, str) else _json(r)
+    return texte if len(texte) <= RESSOURCE_MAX else texte[:RESSOURCE_MAX] + "\n[… tronqué]"
 
 
 # ================================================================= ressource et prompt
