@@ -1,0 +1,97 @@
+# TP2, partie 3.4 — des alertes qui ne parlent pas d'un pod.
+# Deux labels comptent : source=tp-agent (Alertmanager envoie à l'agent) et objet=<type> (l'agent sait de quoi il s'agit).
+# « max by (…) » garde le nom de l'objet et retire les labels de l'outil de mesure (service, node, pod de kube-state-metrics).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tp-agent-ia-objets
+  namespace: monitoring
+spec:
+  groups:
+    - name: tp-agent-ia.objets
+      rules:
+        # --- Réseau : on appelle le Service comme un client (sonde blackbox, sondes.yaml)
+        - alert: ServiceInjoignable
+          expr: max by (namespace, service) (probe_success{job=~".*tp-services.*"}) == 0
+          for: 1m
+          labels: {severity: critical, source: tp-agent, objet: Service}
+          annotations:
+            summary: "Service {{ $labels.namespace }}/{{ $labels.service }} : ne répond plus aux requêtes HTTP"
+
+        # --- Certificats : la même sonde lit la date d'expiration, sans accès aux Secrets
+        - alert: CertificatBientotExpire
+          expr: min by (namespace, service) (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+          for: 1m
+          labels: {severity: warning, source: tp-agent, objet: Certificat}
+          annotations:
+            summary: "Certificat de {{ $labels.namespace }}/{{ $labels.service }} : expire dans {{ $value | printf \"%.0f\" }} jour(s)"
+
+        # --- Nœuds
+        - alert: NoeudNonPret
+          expr: max by (node) (kube_node_status_condition{condition="Ready", status="true"}) == 0
+          for: 1m
+          labels: {severity: critical, source: tp-agent, objet: Node}
+          annotations:
+            summary: "Nœud {{ $labels.node }} : NotReady depuis plus d'une minute"
+
+        - alert: NoeudDisquePresquePlein
+          expr: |
+            max by (node) (
+              label_replace(
+                100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"} / node_filesystem_size_bytes),
+                "internal_ip", "$1", "instance", "(.*):[0-9]+")
+              * on (internal_ip) group_left (node) max by (node, internal_ip) (kube_node_info)
+            ) > 85
+          for: 2m
+          labels: {severity: warning, source: tp-agent, objet: Node}
+          annotations:
+            summary: "Nœud {{ $labels.node }} : un disque est rempli à {{ $value | printf \"%.0f\" }} %"
+
+        # --- Stockage
+        - alert: VolumePresquePlein
+          expr: |
+            max by (namespace, persistentvolumeclaim) (
+              100 * kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes
+            ) > 85
+          for: 1m
+          labels: {severity: warning, source: tp-agent, objet: PersistentVolumeClaim}
+          annotations:
+            summary: "Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} : rempli à {{ $value | printf \"%.0f\" }} %"
+
+        # --- Déploiement : pods impossibles à créer (quota…), ou mise à jour arrêtée depuis 10 minutes.
+        # La seconde condition se tait si une alerte Pod… parle déjà de la même panne.
+        - alert: DeploiementBloque
+          expr: |
+            max by (namespace, deployment) (
+              kube_deployment_status_condition{condition="ReplicaFailure", status="true", namespace!~"kube-system|monitoring"}
+            ) == 1
+            or
+            (max by (namespace, deployment) (
+              kube_deployment_status_condition{condition="Progressing", status="false", namespace!~"kube-system|monitoring"}
+            ) == 1 unless on (namespace) ALERTS{alertname=~"Pod.*", alertstate="firing"})
+          for: 1m
+          labels: {severity: warning, source: tp-agent, objet: Deployment}
+          annotations:
+            summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} : la mise à jour est bloquée, il manque des pods"
+
+        # --- Tâches : un Job lancé à la main, et un CronJob (une seule alerte pour toutes ses exécutions)
+        - alert: JobEnEchec
+          expr: |
+            max by (namespace, job_name) (kube_job_failed{condition="true", namespace!~"kube-system|monitoring"}) == 1
+            unless on (namespace, job_name) kube_job_owner{owner_kind="CronJob"}
+          for: 1m
+          labels: {severity: warning, source: tp-agent, objet: Job}
+          annotations:
+            summary: "Job {{ $labels.namespace }}/{{ $labels.job_name }} : a échoué"
+
+        - alert: CronJobEnEchec
+          expr: |
+            max by (namespace, cronjob) (
+              max by (namespace, job_name) (kube_job_failed{condition="true", namespace!~"kube-system|monitoring"})
+              * on (namespace, job_name) group_left (cronjob)
+              max by (namespace, job_name, cronjob) (label_replace(kube_job_owner{owner_kind="CronJob"}, "cronjob", "$1", "owner_name", "(.*)"))
+            ) == 1
+          for: 1m
+          labels: {severity: warning, source: tp-agent, objet: CronJob}
+          annotations:
+            summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} : la dernière exécution a échoué"

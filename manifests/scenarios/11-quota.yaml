@@ -1,0 +1,28 @@
+# Déploiement — 4 réplicas demandés, le quota du namespace n'en permet que 2. Aucun pod n'est en erreur : il en manque.
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-quota}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: limite-equipe, namespace: demo-quota}
+spec:
+  hard: {pods: "2"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalogue, namespace: demo-quota}
+spec:
+  replicas: 4
+  selector:
+    matchLabels: {app: catalogue}
+  template:
+    metadata:
+      labels: {app: catalogue}
+    spec:
+      containers:
+        - name: catalogue
+          image: nginx:1.27
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}

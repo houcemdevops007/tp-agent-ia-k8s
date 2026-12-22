@@ -1,0 +1,27 @@
+# Tâches — une sauvegarde planifiée qui échoue à chaque fois. Personne ne la regarde : c'est la panne la plus discrète.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: sauvegarde, namespace: demo}
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 1
+  successfulJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: sauvegarde
+              image: busybox:1.36
+              command: ["sh", "-c"]
+              args:
+                - |
+                  echo "Sauvegarde de la base commandes"
+                  if [ -z "$BUCKET" ]; then echo "ERREUR: variable BUCKET absente, destination inconnue" >&2; exit 2; fi
+                  echo "Sauvegarde envoyée vers $BUCKET"
+              resources:
+                requests: {cpu: 10m, memory: 8Mi}
+                limits: {memory: 32Mi}

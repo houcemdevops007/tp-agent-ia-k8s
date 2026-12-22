@@ -1,0 +1,48 @@
+# TP2, partie 3.4 — la sonde « blackbox » appelle les Services comme le ferait un client, et lit leur certificat.
+# C'est le seul moyen de voir une panne quand tous les pods vont bien.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: blackbox, namespace: monitoring}
+data:
+  config.yml: |
+    modules:
+      http:                       # réponse 2xx attendue
+        prober: http
+        timeout: 5s
+        http:
+          preferred_ip_protocol: ip4
+          tls_config: {insecure_skip_verify: true}      # certificat autosigné du TP : on lit sa date, on ne le valide pas
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: blackbox, namespace: monitoring}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: blackbox}
+  template:
+    metadata:
+      labels: {app: blackbox}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: blackbox
+          image: quay.io/prometheus/blackbox-exporter:v0.27.0
+          args: ["--config.file=/etc/blackbox/config.yml"]
+          ports: [{containerPort: 9115}]
+          securityContext: {runAsNonRoot: true, runAsUser: 65534, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts: [{name: config, mountPath: /etc/blackbox}]
+      volumes:
+        - name: config
+          configMap: {name: blackbox}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: blackbox, namespace: monitoring}
+spec:
+  selector: {app: blackbox}
+  ports: [{port: 9115}]
+# Les cibles (ressources Probe) sont dans les scénarios 10 et 15 : une sonde sans son application alerterait pour rien.

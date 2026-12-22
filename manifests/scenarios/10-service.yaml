@@ -1,0 +1,43 @@
+# Réseau — les pods vont bien, le site ne répond plus : le sélecteur du Service ne correspond à aucun pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: boutique, namespace: demo}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: boutique}
+  template:
+    metadata:
+      labels: {app: boutique}
+    spec:
+      containers:
+        - name: boutique
+          image: nginx:1.27
+          ports: [{containerPort: 80}]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: boutique, namespace: demo}
+spec:
+  selector: {app: boutiqe}        # la panne : une lettre oubliée
+  ports: [{port: 80, targetPort: 80}]
+---
+# Le label release=monitoring est celui du chart (nom donné à « helm install ») : sans lui, Prometheus ignore la Probe.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: boutique
+  namespace: demo
+  labels: {release: monitoring}
+spec:
+  jobName: tp-services
+  interval: 15s
+  module: http
+  prober: {url: blackbox.monitoring.svc:9115}
+  targets:
+    staticConfig:
+      static: ["http://boutique.demo.svc/"]
+      labels: {namespace: demo, service: boutique}

@@ -194,7 +194,7 @@ mcp.run(transport="streamable-http")          # un seul point d'entrée HTTP : /
 sudo apt-get install -y python3-venv     # nécessaire sur Debian (« ensurepip is not available » sinon)
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r tp2-mcp/serveur/requirements.txt -r tp2-mcp/agent/requirements.txt -r tp3-rag/requirements.txt pytest anyio
-python -m pytest -q tp2-mcp/tests        # 27 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
+python -m pytest -q tp2-mcp/tests        # 35 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
 <p>Une fois le venv activé, l'invite commence par <code>(.venv)</code> et la commande <code>python</code> existe (sur Debian, seul <code>python3</code> existe hors venv). Dans chaque nouveau terminal : <code>. ~/tp-agent-ia-k8s/.venv/bin/activate</code>.</p>
 
 <h2 id="s2"><span class="n">2</span>Déployer le serveur dans le cluster</h2>
@@ -239,7 +239,7 @@ npx @modelcontextprotocol/inspector</code></pre></div>
 <ol>
 <li><b>Add Servers</b> (ajout manuel) : nom <code>k8s-incidents</code>, transport <b>Streamable HTTP</b>, URL <code>http://IP_NOEUD:30882/mcp</code>. Activez l'interrupteur de la carte : <b>Connected</b>. (Inspector 1.x : choisir le transport, saisir l'URL, <b>Connect</b>.) Les trois cartes d'exemple fournies avec Inspector peuvent être ignorées.</li>
 <li>Panneau <b>Messages</b> à droite : <code>initialize</code>, <code>notifications/initialized</code>, puis <code>tools/list</code>, <code>resources/list</code>, <code>prompts/list</code>, <code>resources/templates/list</code>. Le client <b>découvre</b> ce que le serveur sait faire : rien n'est codé d'avance côté client.</li>
-<li>Onglet <b>Tools</b> : 9 outils, badge <b>READ-ONLY</b> (annotation <code>readOnlyHint</code>), description et schéma de chacun. <code>lister_pods_en_erreur</code> avec <code>namespace = demo</code>, puis <b>Execute Tool</b> : la requête <code>tools/call</code> apparaît dans Messages.</li>
+<li>Onglet <b>Tools</b> : 10 outils, badge <b>READ-ONLY</b> (annotation <code>readOnlyHint</code>), description et schéma de chacun. <code>lister_pods_en_erreur</code> avec <code>namespace = demo</code>, puis <b>Execute Tool</b> : la requête <code>tools/call</code> apparaît dans Messages.</li>
 <li>Recréez une panne du TP1 (<code>kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas</code>), puis appelez <code>lister_pods_en_erreur</code>, <code>decrire_pod</code> et <code>historique_deployment</code>.</li>
 <li>Onglet <b>Resources</b> : lisez <code>k8s://demo/deployments</code>. Onglet <b>Prompts</b> : affichez <code>diagnostiquer_incident</code>.</li>
 </ol>
@@ -346,6 +346,8 @@ kubectl -n demo rollout undo deploy/web</code></pre></div>
 <details class="reponse"><summary>Réponse</summary><p>Non : <code>_outils_mcp</code> ne garde que les outils marqués en lecture seule, même si vous activez l'écriture sur le serveur en partie 5. L'agent enquête par MCP et agit par le chemin du TP1 : liste fermée d'actions, garde-fous, accord humain. Un seul chemin d'écriture, audité.</p></details>
 <div class="question"><b>Question.</b> Vous avez fait l'exercice 8.7 du TP1 (masquer les secrets dans les logs). Protège-t-il encore l'agent avec MCP ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Plus entièrement. Le masquage est dans <code>faits_du_pod</code>, côté agent ; <code>logs_pod</code> et <code>decrire_pod</code> lisent les logs par le <b>serveur MCP</b>, qui a sa propre copie du code. Il faut appliquer <code>masquer</code> dans le serveur MCP. C'est même un meilleur endroit : la protection vaut alors pour tous les clients, VS Code et Claude Desktop compris. Donner une nouvelle porte d'accès aux données oblige à revoir où sont posées les protections.</p></details>
+
+<div class="note"><b>Et quand aucun pod n'est en erreur ?</b> Service au mauvais sélecteur, quota atteint, tâche en échec, volume presque plein, nœud <code>NotReady</code>, certificat qui expire : le même agent les traite, avec l'outil <code>decrire_objet</code>. Règles : <code>tp2-mcp/manifests/objets/</code> ; pannes : <code>manifests/scenarios/10-</code> à <code>15-</code>. Exercice complet : partie 3.4 du dépôt <a href="https://github.com/houcemdevops007/TP2-agent-ia-mcp" target="_blank" rel="noopener">TP2-agent-ia-mcp</a>.</div>
 
 <div class="note"><b>Quand la cause n'est pas dans le pod.</b> L'outil <code>lire_ressource(type, namespace, nom)</code> lit 15 types d'objets (volume, Service, nœud, quota…), jamais un Secret ni une ConfigMap ; la limite est dans le code <b>et</b> dans le RBAC. Pour l'essayer : <code>manifests/scenarios/05-archives-stockage.yaml</code> (un volume dont la StorageClass n'existe pas). L'exercice complet est dans la partie 3.3 du dépôt <a href="https://github.com/houcemdevops007/TP2-agent-ia-mcp" target="_blank" rel="noopener">TP2-agent-ia-mcp</a>, avec l'annexe <b>TP2'</b> (<code>serveur-officiel.html</code>) : le serveur tout fait <code>kubernetes-mcp-server</code>, un modèle OpenAI et la sécurité.</div>
 
@@ -517,7 +519,7 @@ cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace dem
 <h3>Bilan : avez-vous tout fait ?</h3>
 <table>
 <tr><th>Partie</th><th>Étape</th><th>Preuve que c'est fait</th></tr>
-<tr><td>1</td><td>Environnement Python et tests</td><td><code>27 passed</code></td></tr>
+<tr><td>1</td><td>Environnement Python et tests</td><td><code>35 passed</code></td></tr>
 <tr><td>2</td><td>Image, secret Harbor, déploiement</td><td><code>mcp-k8s</code> en <code>Running 1/1</code>, <code>curl … initialize</code> renvoie <code>k8s-incidents</code></td></tr>
 <tr><td>2</td><td>MCP Inspector</td><td>Connected, Tools (7), un <code>tools/call</code> dans Messages</td></tr>
 <tr><td>3</td><td>Enquête sur <code>web</code></td><td>Conclusion : image introuvable, action <code>revenir_version_precedente</code></td></tr>

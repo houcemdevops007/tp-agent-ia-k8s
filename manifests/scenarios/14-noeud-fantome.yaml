@@ -1,0 +1,11 @@
+# Nœuds — un nœud déclaré dans le cluster, sans machine derrière. Kubernetes ne reçoit aucune nouvelle : NotReady.
+# Sans risque : le taint empêche d'y placer des pods, et un « kubectl delete node » suffit pour revenir en arrière.
+apiVersion: v1
+kind: Node
+metadata:
+  name: noeud-fantome
+  labels: {tp: fantome}
+spec:
+  taints:
+    - {key: tp/fantome, effect: NoSchedule}
+    - {key: tp/fantome, effect: NoExecute}

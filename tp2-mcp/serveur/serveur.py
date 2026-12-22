@@ -19,7 +19,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from app import k8s  # le code du TP1 : collecte des faits, garde-fous, actions
-from serveur import ressources
+from serveur import objets, ressources
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090")
 ALERTMANAGER_URL = os.environ.get("ALERTMANAGER_URL", "http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093")
@@ -34,7 +34,7 @@ mcp = FastMCP(
     "k8s-incidents",
     instructions=(
         "Outils pour enquêter sur les incidents d'un cluster Kubernetes. Commencez par alertes_actives ou "
-        "lister_pods_en_erreur, puis decrire_pod sur le pod concerné. Ensuite : historique_deployment "
+        "lister_pods_en_erreur, puis decrire_pod (un pod) ou decrire_objet (tout le reste). Ensuite : historique_deployment "
         "(image introuvable), memoire_pod et logs_pod (OOMKilled), logs_pod (plantage), "
         "et lire_ressource si la cause est ailleurs (volume, réseau, nœud, quota). Les outils d'écriture, "
         "quand ils sont activés, demandent une confirmation humaine."
@@ -196,6 +196,24 @@ def lire_ressource(type: str, namespace: str = "", nom: str = "") -> str:
     r = ressources.lire(type, namespace, nom)
     texte = r if isinstance(r, str) else _json(r)
     return texte if len(texte) <= RESSOURCE_MAX else texte[:RESSOURCE_MAX] + "\n[… tronqué]"
+
+
+def _series(promql: str) -> list[dict]:
+    """Prometheus pour decrire_objet : sans lui, l'outil rend quand même le reste."""
+    try:
+        return httpx.get(f"{PROMETHEUS_URL}/api/v1/query", params={"query": promql}, timeout=10).json()["data"]["result"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return []
+
+
+@mcp.tool(annotations=LECTURE)
+def decrire_objet(type: str, namespace: str = "", nom: str = "") -> str:
+    """Tout pour diagnostiquer un objet qui n'est PAS un pod, déjà rassemblé pour être comparé :
+    Service (sélecteur, labels des pods, adresses prêtes), Deployment (réplicas manquants, erreurs, quotas),
+    Node (conditions, disque, mémoire ; sans namespace), PersistentVolumeClaim (remplissage, agrandissable ?),
+    Job et CronJob (codes de sortie, logs), Certificat (nom = le Service HTTPS : expiration, émetteur)."""
+    r = objets.decrire(type, namespace, nom, _series)
+    return r if isinstance(r, str) else _json(r)[:RESSOURCE_MAX]
 
 
 # ================================================================= ressource et prompt
