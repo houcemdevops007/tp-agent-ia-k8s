@@ -265,7 +265,7 @@ mcp.run(transport="streamable-http")          # un seul point d'entrée HTTP : /
 sudo apt-get install -y python3-venv     # nécessaire sur Debian (« ensurepip is not available » sinon)
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r tp2-mcp/serveur/requirements.txt -r tp2-mcp/agent/requirements.txt -r tp3-rag/requirements.txt pytest anyio
-python -m pytest -q tp2-mcp/tests        # 17 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
+python -m pytest -q tp2-mcp/tests        # 25 passed : vrai client MCP en mémoire, Kubernetes simulé</code></pre></div>
 <p>Une fois le venv activé, l'invite commence par <code>(.venv)</code> et la commande <code>python</code> existe (sur Debian, seul <code>python3</code> existe hors venv). Dans chaque nouveau terminal : <code>. ~/tp-agent-ia-k8s/.venv/bin/activate</code>.</p>
 
 <h2 id="s2"><span class="n">2</span>Déployer le serveur dans le cluster</h2>
@@ -588,7 +588,7 @@ cd ~/tp-agent-ia-k8s/tp2-mcp && python -m corrections.validation --namespace dem
 <h3>Bilan : avez-vous tout fait ?</h3>
 <table>
 <tr><th>Partie</th><th>Étape</th><th>Preuve que c'est fait</th></tr>
-<tr><td>1</td><td>Environnement Python et tests</td><td><code>17 passed</code></td></tr>
+<tr><td>1</td><td>Environnement Python et tests</td><td><code>25 passed</code></td></tr>
 <tr><td>2</td><td>Image, secret Harbor, déploiement</td><td><code>mcp-k8s</code> en <code>Running 1/1</code>, <code>curl … initialize</code> renvoie <code>k8s-incidents</code></td></tr>
 <tr><td>2</td><td>MCP Inspector</td><td>Connected, Tools (7), un <code>tools/call</code> dans Messages</td></tr>
 <tr><td>3</td><td>Enquête sur <code>web</code></td><td>Conclusion : image introuvable, action <code>revenir_version_precedente</code></td></tr>
