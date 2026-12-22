@@ -17,6 +17,8 @@
 <figure class="schema"><a href="assets/tp3-pipeline-rag.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp3-pipeline-rag.png" alt="Pipeline RAG : indexation des runbooks (découpage, embeddings Ollama, pgvector avec index vectoriel et plein texte), puis à chaque incident : embedding du symptôme, recherche hybride RRF, 2 à 3 extraits ajoutés au prompt, et diagnostic du modèle qui cite le runbook." width="2172" height="724" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
 <p>Le dossier <code>tp3-rag/runbooks/</code> contient 8 runbooks (image introuvable, OOMKilled, configuration manquante, pod non planifiable, sondes, PVC, DNS) et 2 post-mortems. Certaines règles n'existent que là, par exemple « le double de la limite actuelle + 64Mi de marge » : sans RAG, le modèle ne peut pas les connaître.</p>
 
+<div class="note"><b>Toujours le même agent.</b> TP1 : il diagnostique avec les faits collectés par le code. TP2 : il cherche les faits lui-même, avec les outils MCP. TP3 : il lit en plus les runbooks de l'équipe. Vous activerez ce module dans la console à la partie 6. Avec le module MCP, l'outil <code>chercher_runbook</code> de la partie 5 lui est aussi proposé pendant ses enquêtes, sans rien changer à l'agent.</div>
+
 <h2 id="s1"><span class="n">1</span>Les notions</h2>
 <table>
 <tr><th>Notion</th><th>En une phrase</th><th>Dans le code</th></tr>

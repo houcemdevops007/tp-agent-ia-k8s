@@ -71,13 +71,13 @@ details.fichier .contenu{padding:4px 16px 16px}
 <body>
 <header class="tete"><div class="cadre">
 <small>Formation IA agentique · Jour 2</small>
-<h1>TP2 — Exposer l'agent en serveur MCP et laisser le modèle choisir ses outils</h1>
-<p>Au TP1, l'agent suivait un chemin fixe : collecter les faits, demander au modèle, vérifier. Ici, ses capacités deviennent des outils MCP utilisables par n'importe quel client, et un agent LangGraph décide lui-même quels outils appeler, dans quel ordre, jusqu'à pouvoir conclure.</p>
+<h1>TP2 — Donner des outils MCP à l'agent du TP1</h1>
+<p>Au TP1, le code choisissait toujours les mêmes faits. Ici, <b>le même agent</b> apprend à les chercher lui-même : quand une alerte arrive, il choisit ses outils sur un serveur MCP, lit les résultats, recommence si besoin, puis propose une action. Les garde-fous et votre accord ne changent pas.</p>
 <div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP1 parties 0 à 6</b></span><span>Outils <b>MCP · FastMCP · LangGraph · Ollama · MCP Inspector</b></span></div>
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="index.html">↖ Formation</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Mémoire et plan</a><a href="#s8">8 · Dépannage</a>
+<a href="index.html">↖ Formation</a><a href="#s0">0 · MCP</a><a href="#s1">1 · Le serveur</a><a href="#s2">2 · Déploiement</a><a href="#s3">3 · L'agent</a><a href="#s3-2">3.2 · Dans l'agent</a><a href="#s4">4 · Autres clients</a><a href="#s5">5 · Écriture</a><a href="#s6">6 · Sécurité</a><a href="#s7">7 · Mémoire et plan</a><a href="#s8">8 · Dépannage</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -93,6 +93,14 @@ details.fichier .contenu{padding:4px 16px 16px}
 <tr><td><b>Prompt</b></td><td>L'utilisateur, souvent comme commande</td><td><code>diagnostiquer_incident</code> : la méthode d'enquête d'un SRE</td></tr>
 </table>
 <p>Le serveur réutilise tel quel le code du TP1 (<code>agent/app/k8s.py</code>) : collecte des faits, garde-fous et actions. MCP ne remplace pas ce code, il le rend accessible à d'autres clients.</p>
+<div class="note"><b>Est-ce un nouvel agent ?</b> Non. C'est l'agent du TP1 avec un module de plus, <code>agent/app/enquete.py</code>, qu'on active dans la console à l'étape 3.2. Le TP3 lui ajoutera les runbooks, de la même façon.</div>
+<table>
+<tr><th>Quand une alerte arrive</th><th>TP1</th><th>TP2 (module MCP activé)</th></tr>
+<tr><td>Qui choisit les faits</td><td>Le code : toujours le même paquet</td><td><b>Le modèle</b>, outil par outil, selon ce qu'il trouve</td></tr>
+<tr><td>Comment</td><td>Fonction <code>faits_du_pod</code></td><td>Boucle LangGraph + outils du serveur MCP</td></tr>
+<tr><td>Diagnostic, garde-fous, email, approbation</td><td colspan="2">Identiques : même code</td></tr>
+<tr><td>Si MCP est en panne</td><td>–</td><td>L'agent revient tout seul au chemin du TP1</td></tr>
+</table>
 <div class="question"><b>Question.</b> L'agent du TP1 appelait déjà Kubernetes. Qu'apporte le fait de passer par un serveur MCP plutôt que par des fonctions Python appelées directement ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Le découplage. Les outils sont écrits, sécurisés (RBAC, garde-fous) et déployés une seule fois, par l'équipe qui connaît Kubernetes. N'importe quel client peut ensuite les utiliser : l'agent maison, l'IDE d'un développeur, un assistant de chat. Changer de modèle ou de framework d'agent ne demande pas de réécrire les outils, et inversement. C'est le même principe qu'une API REST, mais avec une description que le modèle lit pour savoir quand et comment appeler chaque outil.</p></details>
 
@@ -231,6 +239,65 @@ python -m agent.enqueteur --alertes</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Remettre l'application en état</span></label>
 <div class="bloc"><pre><code>kubectl -n demo rollout undo deploy/web
 kubectl -n demo get pods -l app=web          # deux pods Running, image nginx:1.27</code></pre></div>
+
+<h3 id="s3-2">3.2 La même boucle dans l'agent du TP1</h3>
+<p>Le script vous a montré la boucle. On la met maintenant à sa place : dans l'agent qui reçoit les alertes. Plus de question à taper, c'est l'alerte qui lance l'enquête.</p>
+<div class="bloc"><pre><code>Alerte ──→ agent-ia (TP1)
+             1. enquête     boucle modele ⇄ outils MCP          ← nouveau
+             2. diagnostic  cause + action proposée, en JSON
+             3. garde-fous  le code vérifie l'action
+             4. email / console → vous approuvez → action
+             5. alerte résolue → email de résolution</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Lire le module</span></label>
+<p>Ouvrez <code>agent/app/enquete.py</code> (expliqué morceau par morceau dans la partie 4.7 du TP1). Vous y retrouvez <code>construire_graphe</code>, la même boucle qu'en 3.1. Puis dans <code>main.py</code>, la fonction <code>analyser</code> :</p>
+<div class="bloc"><pre><code>faits = k8s.faits_du_pod(…)                               # TP1 : toujours là, pour les garde-fous et le repli
+res = _enqueter(inc, alerte)                              # TP2 : le modèle cherche avec les outils MCP
+vus = enquete.faits_pour_diagnostic(res, faits) if res else faits
+d = llm.diagnostiquer(alerte, vus, …)                     # TP1 : inchangé
+d["parametres"] = k8s.valider(d["action"], …, faits)      # TP1 : inchangé</code></pre></div>
+<p>Le modèle travaille donc en deux temps : il <b>cherche</b> (avec des outils, sans rien décider), puis il <b>conclut</b> (sans outil, en JSON). Un petit modèle s'en sort mieux avec une consigne à la fois.</p>
+<label class="etape"><input type="checkbox"><span>Mettre à jour l'agent et la console</span></label>
+<p>Inutile si vos images contiennent déjà le module. Pour le savoir : <code>kubectl -n agent-ia exec deploy/agent-ia -- ls app/enquete.py</code>.</p>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s && git pull
+export IMAGE=registry.efi-academy.com/$CANDIDAT/agent-ia:2.0
+export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:2.0
+docker build --platform linux/amd64 -t $IMAGE agent/ && docker push $IMAGE
+docker build --platform linux/amd64 -f console/Dockerfile -t $IMAGE_CONSOLE . && docker push $IMAGE_CONSOLE
+
+kubectl apply -f manifests/04-crds.yaml
+sed -e "s#IMAGE_AGENT#$IMAGE#" -e "s#IP_DU_NOEUD#$IP_NOEUD#" manifests/03-agent.yaml | kubectl apply -f -
+sed "s#IMAGE_CONSOLE#$IMAGE_CONSOLE#" manifests/05-console.yaml | kubectl apply -f -
+kubectl -n agent-ia rollout status deploy/agent-ia && kubectl -n agent-ia rollout status deploy/agent-ia-console</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Activer le module</span></label>
+<p>Console, page <b>Intégrations</b> : la carte « Serveur MCP (TP2) » doit être « connecté ». Puis page <b>Agent et prompt</b>, « Modules de l'agent » : <b>TP2 · Enquête avec les outils MCP</b> sur <b>activée</b>, 5 tours, <b>Enregistrer</b>. Attendez que la synchronisation affiche « à jour » (jusqu'à 2 min).</p>
+<div class="bloc"><pre><code># la même chose sans l'interface
+kubectl -n agent-ia patch confagent agent --type merge -p '{"spec":{"mcp":{"actif":true,"tours":5}}}'
+kubectl -n agent-ia get confagent                          # colonne MCP = true
+# sans la console (partie 9 du TP1 pas faite) :
+kubectl -n agent-ia set env deploy/agent-ia MCP_ACTIF=oui</code></pre></div>
+<label class="etape"><input type="checkbox"><span>Provoquer une panne et suivre l'enquête</span></label>
+<div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s
+kubectl apply -f manifests/scenarios/02-traitement-lots.yaml       # panne mémoire ; l'alerte part au bout de 1 à 2 min
+kubectl -n agent-ia logs deploy/mcp-k8s -f                         # dans un second terminal : les CallToolRequest arrivent</code></pre></div>
+<p>Page <b>Incidents</b>, ouvrez la fiche dès que l'incident apparaît : la boucle avance sous vos yeux.</p>
+<figure class="schema"><a href="assets/tp2-agent-enquete.png" target="_blank" rel="noopener"><img src="assets/tp2-agent-enquete.png" alt="Fiche d'un incident dans la console : le graphe START, modele, outils, END, puis trois tours d'enquête ; tour 1 lister_pods_en_erreur, tour 2 decrire_pod et logs_pod, tour 3 historique_deployment ; en bas, la conclusion du modèle : conteneur tué par manque de mémoire" width="760" height="919" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">L'enquête de l'agent dans la fiche d'un incident (données d'exemple). « Rejouer la boucle » la repasse étape par étape.</figcaption></figure>
+<ul>
+<li>La <b>chronologie</b> donne chaque tour et sa durée, puis « Diagnostic du modèle » et « Garde-fous », comme au TP1.</li>
+<li>L'<b>email</b> liste les outils appelés avant la proposition.</li>
+<li>Le bouton <b>Refaire le diagnostic sans MCP</b>, en bas de la fiche, rejoue le chemin du TP1 sur le même incident : comparez.</li>
+</ul>
+<label class="etape"><input type="checkbox"><span>Couper MCP : l'agent doit continuer</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia scale deploy/mcp-k8s --replicas=0
+kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas
+# la fiche affiche « Enquête MCP impossible », puis un diagnostic normal
+kubectl -n agent-ia scale deploy/mcp-k8s --replicas=1
+kubectl -n demo rollout undo deploy/web</code></pre></div>
+<div class="question"><b>Question.</b> L'agent garde <code>faits_du_pod</code> alors qu'il sait chercher seul. Pourquoi ne pas supprimer ce code ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Pour deux raisons. Les <b>garde-fous</b> ont besoin de faits sûrs : le Deployment du pod et ses limites viennent de l'API, pas de ce que le modèle a compris. Et c'est le <b>plan de secours</b> : si le serveur MCP est arrêté, ou si le modèle n'appelle aucun outil, l'alerte reçoit quand même un diagnostic. Un module ajoute une capacité, il ne doit jamais rendre l'agent moins fiable.</p></details>
+<div class="question"><b>Question.</b> Avec MCP, les outils peuvent-ils appliquer l'action directement ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Non : <code>_outils_mcp</code> ne garde que les outils marqués en lecture seule, même si vous activez l'écriture sur le serveur en partie 5. L'agent enquête par MCP et agit par le chemin du TP1 : liste fermée d'actions, garde-fous, accord humain. Un seul chemin d'écriture, audité.</p></details>
+<div class="question"><b>Question.</b> Vous avez fait l'exercice 8.7 du TP1 (masquer les secrets dans les logs). Protège-t-il encore l'agent avec MCP ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Plus entièrement. Le masquage est dans <code>faits_du_pod</code>, côté agent ; <code>logs_pod</code> et <code>decrire_pod</code> lisent les logs par le <b>serveur MCP</b>, qui a sa propre copie du code. Il faut appliquer <code>masquer</code> dans le serveur MCP. C'est même un meilleur endroit : la protection vaut alors pour tous les clients, VS Code et Claude Desktop compris. Donner une nouvelle porte d'accès aux données oblige à revoir où sont posées les protections.</p></details>
 
 <h2 id="s4"><span class="n">4</span>Le même serveur dans d'autres clients</h2>
 <p>Le serveur ne sait pas qui l'appelle. Branchez-le à un assistant de code ou de chat : ses outils y deviennent disponibles sans une ligne de code de plus.</p>
