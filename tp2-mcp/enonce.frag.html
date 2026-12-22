@@ -13,8 +13,9 @@
 <main class="page">
 
 <h2 id="depart"><span class="n">→</span>Pour commencer : mettre à jour l'agent et la console</h2>
-<p>Ce TP ajoute une capacité à l'agent du TP1. On installe donc d'abord la version 2.0 de l'<b>agent</b> (<code>agent-ia</code>) et de la <b>console</b>, avec le module MCP <b>désactivé</b> : l'agent se comporte exactement comme au TP1. Vous déploierez le serveur MCP en partie 2 et activerez le module en partie 3.2.</p>
-<div class="bloc"><pre><code>Départ        agent-ia 2.0 + console 2.0      module MCP désactivé = comme au TP1
+<p>Ce TP ajoute une capacité à l'agent du TP1. On commence donc par l'améliorer, en deux temps : un <b>stockage persistant</b> pour ne plus perdre l'historique des incidents, puis la version 2.0 de l'<b>agent</b> (<code>agent-ia</code>) et de la <b>console</b>, avec le module MCP <b>désactivé</b> : l'agent se comporte exactement comme au TP1. Vous déploierez le serveur MCP en partie 2 et activerez le module en partie 3.2.</p>
+<div class="bloc"><pre><code>Départ, A     volume persistant (PVC)         l'historique des incidents survit au pod
+Départ, B     agent-ia 2.0 + console 2.0      module MCP désactivé = comme au TP1
 Partie 2      serveur MCP (pod mcp-k8s)       les outils existent, l'agent ne s'en sert pas encore
 Partie 3.2    module MCP activé               l'agent enquête lui-même à chaque alerte</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Préparer les variables et le dépôt</span></label>
@@ -26,40 +27,87 @@ export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:2.0
 
 cd ~/tp-agent-ia-k8s && git pull
 ls agent/app/enquete.py                    # le module du TP2 : doit exister, sinon git pull n'a pas abouti</code></pre></div>
-<label class="etape"><input type="checkbox"><span>Construire et pousser les deux images</span></label>
+<h3>A. Garder l'historique : un volume persistant</h3>
+<p>Au TP1, la base des incidents (<code>/data/incidents.db</code>) est dans un volume <code>emptyDir</code> : elle est <b>effacée</b> chaque fois que le pod de l'agent est remplacé, donc à chaque mise à jour. On la met sur un <b>PersistentVolumeClaim</b> (PVC), avant de toucher à la version de l'agent.</p>
+<table>
+<tr><th>Où sont les données</th><th>Avant (TP1)</th><th>Après</th></tr>
+<tr><td>Incidents, chronologies, enquêtes, avis (agent)</td><td><code>emptyDir</code> : perdus avec le pod</td><td>PVC <code>agent-ia-data</code> : conservés</td></tr>
+<tr><td>Réglages, règles, adresses, clés (console)</td><td colspan="2">Déjà conservés : ConfigurationAgent, RegleAlerte, ConfigMaps et Secrets, donc dans etcd. La console n'a pas besoin de volume.</td></tr>
+</table>
+<label class="etape"><input type="checkbox"><span>A.1 Vérifier que le cluster sait créer des volumes</span></label>
+<div class="bloc"><pre><code>kubectl get storageclass          # il faut une ligne marquée « (default) »</code></pre></div>
+<p>Une <b>StorageClass</b> fabrique le disque quand un PVC le demande. k3s, OpenShift et les clouds en ont une. Un cluster kubeadm n'en a pas : si la commande répond <code>No resources found</code>, installez <i>local-path-provisioner</i>, qui crée les volumes dans un dossier du nœud.</p>
+<div class="bloc"><pre><code># seulement si la liste est vide
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/deploy/local-path-storage.yaml
+kubectl -n local-path-storage rollout status deploy/local-path-provisioner
+kubectl patch storageclass local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+kubectl get storageclass          # local-path (default)</code></pre></div>
+<div class="note">S'il existe une classe, mais aucune par défaut, lancez seulement la commande <code>patch</code> avec son nom. Le TP3 aura besoin de cette StorageClass aussi, pour la base des runbooks.</div>
+<label class="etape"><input type="checkbox"><span>A.2 Sauvegarder l'historique actuel</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia exec deploy/agent-ia -- cat /data/incidents.db > ~/incidents.db
+python3 -c "import sqlite3,os; print(sqlite3.connect(os.path.expanduser('~/incidents.db')).execute('select count(*) from incidents').fetchone()[0], 'incident(s) sauvegardé(s)')"</code></pre></div>
+<p>Pas encore d'incident ? La commande échoue (<code>No such file</code>) : passez à la suite, et sautez A.4.</p>
+<label class="etape"><input type="checkbox"><span>A.3 Ajouter le volume, sans changer de version</span></label>
+<p>Le fichier <code>manifests/07-agent-persistant.yaml</code> contient le PVC et le même Deployment qu'au TP1. Comparez les deux :</p>
+<div class="bloc"><pre><code>grep -n -A1 "name: data$" manifests/03-agent.yaml manifests/07-agent-persistant.yaml
+# 03 :  emptyDir: {}
+# 07 :  persistentVolumeClaim: {claimName: agent-ia-data}
+
+IMAGE_ACTUELLE=$(kubectl -n agent-ia get deploy agent-ia -o jsonpath='{.spec.template.spec.containers[0].image}')
+echo $IMAGE_ACTUELLE
+sed "s#IMAGE_AGENT#$IMAGE_ACTUELLE#" manifests/07-agent-persistant.yaml | kubectl apply -f -
+kubectl -n agent-ia rollout status deploy/agent-ia
+kubectl -n agent-ia get pvc agent-ia-data          # STATUS = Bound</code></pre></div>
+<div class="attention">À partir de maintenant, pour changer l'image de l'agent, on applique <code>07-agent-persistant.yaml</code>, <b>plus jamais</b> <code>03-agent.yaml</code> : ce dernier remettrait un <code>emptyDir</code>, et la console paraîtrait vide. Le volume ne serait pas perdu pour autant : réappliquez 07 et l'historique revient.</div>
+<label class="etape"><input type="checkbox"><span>A.4 Remettre l'historique</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia exec -i deploy/agent-ia -- sh -c 'cat > /data/incidents.db' < ~/incidents.db</code></pre></div>
+<p>Page <b>Incidents</b> de la console : vos incidents sont revenus. Faites-le quand aucun incident n'est en cours d'analyse, car le fichier est remplacé en entier.</p>
+<label class="etape"><input type="checkbox"><span>A.5 Prouver que les données survivent</span></label>
+<div class="bloc"><pre><code>kubectl -n agent-ia delete pod -l app=agent-ia        # le Deployment en recrée un aussitôt
+kubectl -n agent-ia rollout status deploy/agent-ia
+curl -s http://$IP_NOEUD:30880/api/incidents | python3 -c "import json,sys; print(len(json.load(sys.stdin)), 'incident(s)')"</code></pre></div>
+<p>Même nombre qu'avant : au TP1, cette commande aurait donné 0.</p>
+<div class="question"><b>Question.</b> Le PVC est en <code>ReadWriteOnce</code> et le Deployment en stratégie <code>Recreate</code>. Quel est le rapport ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Avec <code>RollingUpdate</code>, Kubernetes démarre le nouveau pod <b>avant</b> d'arrêter l'ancien. Deux pods ouvriraient la même base SQLite, faite pour un seul programme, et si le nouveau pod partait sur un autre nœud, il resterait bloqué : un volume <code>ReadWriteOnce</code> ne se monte que sur un nœud à la fois. <code>Recreate</code> arrête d'abord l'ancien : quelques secondes de coupure, qu'Alertmanager compense en renvoyant les alertes actives. Pour plusieurs réplicas, il faudrait une vraie base, comme PostgreSQL.</p></details>
+<div class="question"><b>Question.</b> Avec <code>local-path</code>, l'historique est-il à l'abri de tout ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Non. Il survit au pod, pas au <b>nœud</b> : les données sont dans <code>/opt/local-path-provisioner</code>, sur un seul disque. Et supprimer le PVC (ou le namespace) supprime aussi les données, car la classe est en <code>reclaimPolicy: Delete</code>. Persistant ne veut pas dire sauvegardé : la commande de A.2, lancée chaque nuit, ferait une sauvegarde simple. En production, on prendrait un stockage répliqué (Longhorn, Ceph, disque cloud).</p></details>
+
+<h3>B. Passer l'agent et la console en 2.0</h3>
+<label class="etape"><input type="checkbox"><span>B.1 Construire et pousser les deux images</span></label>
 <div class="bloc"><pre><code>docker build --platform linux/amd64 -t $IMAGE agent/
 docker push $IMAGE
 
 docker build --platform linux/amd64 -f console/Dockerfile -t $IMAGE_CONSOLE .      # depuis la racine du dépôt
 docker push $IMAGE_CONSOLE</code></pre></div>
 <p>L'image de l'agent est plus longue à construire qu'au TP1 : elle contient maintenant LangGraph et le client MCP. Prenez toujours un <b>nouveau tag</b> quand le code change : avec un tag déjà utilisé, on ne sait plus quelle version tourne.</p>
-<label class="etape"><input type="checkbox"><span>Déployer</span></label>
+<label class="etape"><input type="checkbox"><span>B.2 Déployer</span></label>
 <div class="bloc"><pre><code># 1. les ressources personnalisées : la ConfigurationAgent gagne un champ « mcp »
 kubectl apply -f manifests/04-crds.yaml
 
-# 2. l'agent
-sed -e "s#IMAGE_AGENT#$IMAGE#" -e "s#IP_DU_NOEUD#$IP_NOEUD#" manifests/03-agent.yaml | kubectl apply -f -
+# 2. l'agent, avec son volume
+sed "s#IMAGE_AGENT#$IMAGE#" manifests/07-agent-persistant.yaml | kubectl apply -f -
 kubectl -n agent-ia rollout status deploy/agent-ia
 
 # 3. la console et l'opérateur
 sed "s#IMAGE_CONSOLE#$IMAGE_CONSOLE#" manifests/05-console.yaml | kubectl apply -f -
 kubectl -n agent-ia rollout status deploy/agent-ia-console</code></pre></div>
-<div class="attention">Ne réappliquez <b>pas</b> <code>06-configuration-agent.yaml</code> : il remettrait votre modèle et vos consignes à leur valeur de départ. Vos réglages, vos règles et vos secrets sont conservés. L'<b>historique des incidents</b>, lui, repart de zéro : il est dans un volume <code>emptyDir</code>, effacé quand le pod de l'agent est remplacé. Exportez d'abord ce que vous voulez garder (captures, diagnostics notés). Première installation de la console ? Faites la partie 9.3 du TP1, avec les tags <code>2.0</code>.</div>
-<label class="etape"><input type="checkbox"><span>Vérifier les versions</span></label>
+<div class="attention">Ne réappliquez <b>pas</b> <code>06-configuration-agent.yaml</code> : il remettrait votre modèle et vos consignes à leur valeur de départ. Vos réglages, vos règles, vos secrets et, grâce au volume, l'<b>historique des incidents</b> sont conservés. Première installation de la console ? Faites la partie 9.3 du TP1, avec les tags <code>2.0</code>, puis revenez en A.</div>
+<label class="etape"><input type="checkbox"><span>B.3 Vérifier les versions</span></label>
 <div class="bloc"><pre><code>kubectl -n agent-ia get deploy agent-ia agent-ia-console -o wide          # images en :2.0, READY 1/1
 kubectl -n agent-ia exec deploy/agent-ia -- ls app/enquete.py             # le module est dans le pod
 kubectl -n agent-ia get confagent                                         # une colonne MCP est apparue (vide)</code></pre></div>
 <p>Rechargez la console sans cache (Ctrl+F5, ou Cmd+Maj+R sur Mac) :</p>
 <ul>
+<li>page <b>Incidents</b> : l'historique est toujours là, alors que l'agent a changé de version ;</li>
 <li>page <b>Agent et prompt</b> : une rubrique « Modules de l'agent », avec « TP2 · Enquête avec les outils MCP » sur <b>désactivée</b>. Laissez-la ainsi ;</li>
 <li>à droite, « Synchronisation » : Enquête MCP « désactivée : faits choisis par le code » ;</li>
 <li>page <b>Intégrations</b> : carte « Serveur MCP (TP2) » <b>injoignable</b>. C'est normal, le serveur n'existe pas encore.</li>
 </ul>
-<label class="etape"><input type="checkbox"><span>Vérifier que l'agent marche comme avant</span></label>
+<label class="etape"><input type="checkbox"><span>B.4 Vérifier que l'agent marche comme avant</span></label>
 <div class="bloc"><pre><code>kubectl -n demo set image deploy/web web=nginx:9.99-nexiste-pas
 # 1 à 2 minutes plus tard : l'incident apparaît dans la console, l'email arrive
 kubectl -n demo rollout undo deploy/web</code></pre></div>
-<p>La fiche doit montrer le chemin du TP1 : faits collectés, diagnostic, garde-fous, email, <b>sans</b> enquête MCP. <b>Gardez cet incident</b> (une capture de la fiche suffit) : à l'étape 3.2, vous comparerez avec la même panne, module activé. L'activation se fait à chaud, sans redémarrer le pod, donc sans perdre l'historique.</p>
+<p>La fiche doit montrer le chemin du TP1 : faits collectés, diagnostic, garde-fous, email, <b>sans</b> enquête MCP. <b>Gardez cet incident</b> : à l'étape 3.2, vous comparerez avec la même panne, module activé.</p>
 <div class="question"><b>Question.</b> Pourquoi mettre à jour l'agent avec le module désactivé, au lieu de tout activer d'un coup ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Pour ne changer qu'une chose à la fois. Si quelque chose casse maintenant, c'est la nouvelle version ; si cela casse à l'étape 3.2, c'est le module ou le serveur MCP. On appelle ce réglage un <i>feature flag</i> : on <b>déploie</b> le code, puis on <b>active</b> la fonction quand on est prêt, et on la coupe en un clic en cas de problème, sans redéployer.</p></details>
 
@@ -241,7 +289,7 @@ d["parametres"] = k8s.valider(d["action"], …, faits)      # TP1 : inchangé</c
 <div class="bloc"><pre><code># la même chose sans l'interface
 kubectl -n agent-ia patch confagent agent --type merge -p '{"spec":{"mcp":{"actif":true,"tours":5}}}'
 kubectl -n agent-ia get confagent                          # colonne MCP = true
-# sans la console (redémarre le pod, donc efface l'historique des incidents) :
+# sans la console :
 kubectl -n agent-ia set env deploy/agent-ia MCP_ACTIF=oui</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Provoquer une panne et suivre l'enquête</span></label>
 <div class="bloc"><pre><code>cd ~/tp-agent-ia-k8s
