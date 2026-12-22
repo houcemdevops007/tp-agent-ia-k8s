@@ -1,0 +1,1 @@
+Pour augmenter_memoire, propose au moins le double de la limite.

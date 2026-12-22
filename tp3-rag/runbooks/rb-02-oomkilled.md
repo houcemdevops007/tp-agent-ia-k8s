@@ -16,7 +16,7 @@
 3. Si la consommation augmente régulièrement depuis la dernière version, suspecter une fuite plutôt qu'une limite trop basse.
 
 ## Correction
-- Limite trop basse : augmenter la limite mémoire avec une marge. Règle de l'équipe : au moins le double de la limite actuelle, arrondi au multiple de 64Mi supérieur, sans dépasser 1Gi sans validation. Action de l'agent : augmenter_memoire.
+- Limite trop basse : augmenter la limite mémoire avec une marge. Règle de l'équipe : nouvelle limite = le double de la limite actuelle + 64Mi de marge (32Mi → 128Mi, 128Mi → 320Mi), sans dépasser 1Gi sans validation. Action de l'agent : augmenter_memoire.
 - Une limite égale à la consommation mesurée ne suffit pas : le processus a besoin de mémoire en plus de ses données.
 - Fuite mémoire après une mise à jour : revenir à la version précédente et ouvrir un ticket à l'équipe de développement.
 

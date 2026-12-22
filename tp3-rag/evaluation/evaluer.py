@@ -17,10 +17,11 @@ import statistics
 import time
 import uuid
 
+import psycopg
 import yaml
 
-from app import config as agent_config, k8s as agent_k8s, llm as agent_llm
-from rag import recherche
+from app import config as agent_config, k8s as agent_k8s, llm as agent_llm, runbooks as agent_runbooks
+from rag import config as rag_config, recherche
 
 JEU = pathlib.Path(__file__).with_name("jeu_de_test.yaml")
 CANDIDAT = os.environ.get("CANDIDAT", "anonyme")
@@ -51,18 +52,7 @@ def evaluer_recherche(jeu: dict, modes=("vecteur", "mots", "hybride")) -> dict:
 
 # ---------------------------------------------------------------- 2. l'agent choisit-il la bonne action ?
 
-def requete_depuis_faits(alerte: dict, faits: dict) -> str:
-    """Le symptôme en quelques mots : nom d'alerte, raisons, événements, dernière ligne de log."""
-    morceaux = [alerte.get("nom", "")]
-    for c in faits.get("conteneurs") or []:
-        morceaux += [(c.get("en_attente") or {}).get("raison", ""), (c.get("dernier_arret") or {}).get("raison", "")]
-        if (c.get("dernier_arret") or {}).get("code_sortie"):
-            morceaux.append(f"code {c['dernier_arret']['code_sortie']}")
-    morceaux += [e.split(":", 1)[-1][:120] for e in faits.get("evenements") or []]
-    lignes = [l for l in (faits.get("logs") or "").splitlines() if l.strip()]
-    if lignes:
-        morceaux.append(lignes[-1][:120])
-    return " ".join(m for m in morceaux if m)
+requete_depuis_faits = agent_runbooks.requete      # la requête que construit l'agent du TP1
 
 
 def _memoire_mi(valeur) -> int:
@@ -102,10 +92,10 @@ def evaluer_diagnostics(jeu: dict, reglages: dict | None = None, avec_rag: bool 
         faits = dict(cas["faits"])
         runbooks = []
         if avec_rag:
-            runbooks = recherche.chercher(requete_depuis_faits(cas["alerte"], faits), nombre=2)
-            # les extraits de runbooks deviennent des faits : le prompt du TP1 dit de se baser sur les faits
-            faits["runbooks_pertinents"] = [{"source": r["source"], "section": r["section"], "extrait": r["extrait"]}
-                                            for r in runbooks]
+            # même chemin que l'agent en service : extraits ajoutés au message, plus la « Correction » du meilleur document
+            runbooks = recherche.chercher(requete_depuis_faits(cas["alerte"], faits), nombre=3)
+            with psycopg.connect(rag_config.RAG_DSN) as cnx:
+                runbooks = agent_runbooks.ajouter_correction(cnx, runbooks)
         debut = time.time()
         contexte = contextlib.ExitStack()
         if lf:
@@ -117,7 +107,7 @@ def evaluer_diagnostics(jeu: dict, reglages: dict | None = None, avec_rag: bool 
                 model_parameters={"temperature": reglages["temperature"]}))
         with contexte:
             try:
-                diagnostic = agent_llm.diagnostiquer(cas["alerte"], faits, reglages)
+                diagnostic = agent_llm.diagnostiquer(cas["alerte"], faits, reglages, runbooks=runbooks)
             except Exception as e:
                 diagnostic = {"cause": f"erreur : {e}", "action": "erreur"}
             note = noter(cas, diagnostic)

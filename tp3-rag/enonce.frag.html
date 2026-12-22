@@ -1,7 +1,7 @@
 <header class="tete"><div class="cadre">
 <small>Formation IA agentique · Jour 3</small>
 <h1>TP3 — Donner à l'agent la mémoire de l'équipe (RAG) et mesurer ce qu'il vaut</h1>
-<p>Un modèle de langage connaît Kubernetes en général, mais pas les décisions de votre équipe : la règle « doubler la mémoire après un OOM », la leçon du dernier post-mortem. Le RAG lui fait lire les bons passages de vos runbooks avant de répondre. Ensuite, on arrête de juger l'agent à l'impression : un jeu de test et Langfuse mesurent chaque réponse.</p>
+<p>Un modèle de langage connaît Kubernetes en général, mais pas les décisions de votre équipe : la règle « le double + 64Mi de marge après un OOM », la leçon du dernier post-mortem. Le RAG lui fait lire les bons passages de vos runbooks avant de répondre. Ensuite, on arrête de juger l'agent à l'impression : un jeu de test et Langfuse mesurent chaque réponse.</p>
 <div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP2, VM outils (Langfuse)</b></span><span>Outils <b>pgvector · embeddings Ollama · recherche hybride · Langfuse</b></span></div>
 </div></header>
 
@@ -15,7 +15,7 @@
 <h2 id="s0"><span class="n">0</span>Pourquoi le RAG</h2>
 <p><b>RAG</b> signifie <i>Retrieval-Augmented Generation</i> : on <b>cherche</b> les passages pertinents dans une base documentaire, on les <b>ajoute</b> au contexte du modèle, puis le modèle <b>génère</b> sa réponse en s'appuyant dessus. Sans réentraîner le modèle, on lui donne des connaissances privées, à jour, et citables.</p>
 <figure class="schema"><a href="assets/tp3-pipeline-rag.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp3-pipeline-rag.png" alt="Pipeline RAG : indexation des runbooks (découpage, embeddings Ollama, pgvector avec index vectoriel et plein texte), puis à chaque incident : embedding du symptôme, recherche hybride RRF, 2 à 3 extraits ajoutés au prompt, et diagnostic du modèle qui cite le runbook." width="2172" height="724" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
-<p>Le dossier <code>tp3-rag/runbooks/</code> contient 8 runbooks (image introuvable, OOMKilled, configuration manquante, pod non planifiable, sondes, PVC, DNS) et 2 post-mortems. Certaines règles n'existent que là, par exemple « doubler au minimum la limite mémoire » : sans RAG, le modèle ne peut pas les connaître.</p>
+<p>Le dossier <code>tp3-rag/runbooks/</code> contient 8 runbooks (image introuvable, OOMKilled, configuration manquante, pod non planifiable, sondes, PVC, DNS) et 2 post-mortems. Certaines règles n'existent que là, par exemple « le double de la limite actuelle + 64Mi de marge » : sans RAG, le modèle ne peut pas les connaître.</p>
 
 <h2 id="s1"><span class="n">1</span>Les notions</h2>
 <table>
@@ -91,12 +91,12 @@ kubectl -n agent-ia rollout status deploy/mcp-k8s</code></pre></div>
 kubectl apply -f manifests/scenarios/02-traitement-lots.yaml       # depuis la racine du dépôt
 sleep 90
 cd ../tp2-mcp && python -m agent.enqueteur --namespace demo --pod $(kubectl -n demo get pods -l app=traitement-lots -o name | cut -d/ -f2)</code></pre></div>
-<p>Le journal doit montrer un appel à <code>chercher_runbook</code>, et la conclusion doit citer le runbook et proposer au moins 64Mi.</p>
+<p>Le journal doit montrer un appel à <code>chercher_runbook</code>, et la conclusion doit citer le runbook et proposer 128Mi (le double de 32Mi + 64Mi de marge).</p>
 <div class="question"><b>Question.</b> Ici, c'est le modèle qui décide d'appeler <code>chercher_runbook</code>. À la partie 6, l'évaluation ajoute les extraits d'office aux faits. Quelle approche choisir, et quand ?</div>
 <details class="reponse"><summary>Réponse</summary><p>RAG « outil » (agentique) : le modèle cherche quand il en a besoin, peut reformuler et chercher plusieurs fois, mais peut aussi oublier de chercher. RAG « systématique » : la recherche a toujours lieu, avec une requête construite par le code ; c'est plus prévisible, mais une requête mal construite donne de mauvais extraits sans seconde chance. Pour un flux automatique comme l'email du TP1, le systématique est plus sûr ; pour une enquête ouverte, l'outil est plus souple.</p></details>
 
 <h2 id="s6"><span class="n">6</span>Évaluer l'agent : avec ou sans RAG ?</h2>
-<p>Le jeu de test contient 6 pannes figées, avec l'action qu'un bon SRE choisirait. Pour l'OOM, la bonne réponse exige au moins 64Mi (règle du runbook). <code>evaluer_diagnostics()</code> rejoue chaque panne avec le diagnostic du TP1, note l'action et vérifie les garde-fous.</p>
+<p>Le jeu de test contient 6 pannes figées, avec l'action qu'un bon SRE choisirait. Pour l'OOM, la bonne réponse exige au moins 128Mi (règle du runbook), alors que le modèle seul propose en général 64Mi. <code>evaluer_diagnostics()</code> rejoue chaque panne avec le diagnostic du TP1, note l'action et vérifie les garde-fous.</p>
 <label class="etape"><input type="checkbox"><span>Préparer Langfuse (fiche reçue du formateur)</span></label>
 <div class="bloc"><pre><code>export CANDIDAT=prenom-nom
 export LANGFUSE_HOST=http://IP_VM_OUTILS:3000
@@ -109,7 +109,11 @@ python -m evaluation.evaluer diagnostic --sans-rag --sortie sans.json
 python -m evaluation.evaluer diagnostic --avec-rag --sortie avec.json</code></pre></div>
 <p>Chaque ligne affiche OK ou KO, l'action attendue et l'action obtenue. Comparez <code>taux_action_correcte</code> et <code>duree_moyenne_s</code> entre les deux essais.</p>
 <div class="question"><b>Question.</b> Le taux s'améliore-t-il avec le RAG ? Sur quelles pannes ? Le RAG peut-il faire baisser un résultat ?</div>
-<details class="reponse"><summary>Réponse</summary><p>Il améliore surtout les cas où la bonne réponse dépend d'une règle de l'équipe (la mémoire à doubler) ou d'une nuance (« redémarrer ne corrige pas une image absente »). Il peut faire baisser un résultat si la recherche remonte un mauvais runbook : le modèle suit alors un conseil hors sujet. D'où l'intérêt de mesurer la recherche (partie 4) séparément de la génération. Le RAG coûte aussi du temps : plus de texte à lire pour le modèle.</p></details>
+<details class="reponse"><summary>Réponse</summary><p>Il améliore surtout les cas où la bonne réponse dépend d'une règle de l'équipe (le double + 64Mi) ou d'une nuance (« redémarrer ne corrige pas une image absente »). Il peut faire baisser un résultat si la recherche remonte un mauvais runbook : le modèle suit alors un conseil hors sujet. D'où l'intérêt de mesurer la recherche (partie 4) séparément de la génération. Le RAG coûte aussi du temps : plus de texte à lire pour le modèle.</p></details>
+
+<label class="etape"><input type="checkbox"><span>Brancher les runbooks sur l'agent du TP1 et le voir dans la console</span></label>
+<p>L'évaluation passe par le même code que l'agent en service (<code>agent/app/runbooks.py</code> du TP1). Suivez la <a href="tp1.html#s9">partie 9.12 du TP1</a> : mot de passe de la base dans la carte RAG, comparaison « sans runbook / avec runbooks » dans le bac à sable, puis activation pour les vrais incidents. La fiche d'incident et l'email montrent alors le runbook suivi.</p>
+<div class="note">Vous aviez déjà indexé les runbooks avant la mise à jour de <code>rb-02-oomkilled.md</code> ? Relancez <code>python -m rag.indexer runbooks/</code> : seuls les morceaux modifiés sont recalculés.</div>
 
 <h2 id="s7"><span class="n">7</span>Observer l'agent avec Langfuse</h2>
 <label class="etape"><input type="checkbox"><span>Lire les traces de l'évaluation</span></label>

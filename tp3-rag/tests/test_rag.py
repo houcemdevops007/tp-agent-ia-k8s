@@ -75,11 +75,11 @@ def test_evaluation_recherche_et_diagnostic(base, monkeypatch):
 
     vus = []
 
-    def faux_diagnostic(alerte, faits, reglages):
-        vus.append(faits)
+    def faux_diagnostic(alerte, faits, reglages, runbooks=None):
+        vus.append(runbooks)
         if alerte["nom"] == "PodOOMKilled":
-            # avec le runbook, le « modèle » applique la règle de l'équipe (doubler) ; sans, il prend 48Mi
-            memoire = "64Mi" if faits.get("runbooks_pertinents") else "48Mi"
+            # avec le runbook, le « modèle » applique la règle de l'équipe (double + 64Mi) ; sans, il double
+            memoire = "128Mi" if runbooks else "64Mi"
             return {"cause": "oom", "action": "augmenter_memoire", "parametres": {"conteneur": "stress", "memoire": memoire}}
         if alerte["nom"] == "PodImageIntrouvable":
             return {"cause": "image", "action": "revenir_version_precedente", "parametres": {}}
@@ -90,7 +90,9 @@ def test_evaluation_recherche_et_diagnostic(base, monkeypatch):
     sans = evaluer.evaluer_diagnostics(jeu, reglages, avec_rag=False, afficher=lambda *_: None)
     avec = evaluer.evaluer_diagnostics(jeu, reglages, avec_rag=True, afficher=lambda *_: None)
     assert sans["taux_action_correcte"] < avec["taux_action_correcte"]
-    assert "runbooks_pertinents" in vus[-1] and "runbooks_pertinents" not in vus[0]
+    assert vus[0] == [] and vus[-1]
+    oom = vus[len(jeu["diagnostics"]) + [c["id"] for c in jeu["diagnostics"]].index("oom")]
+    assert any(x["source"] == oom[0]["source"] and x["section"] == "Correction" for x in oom)
     assert {d["id"]: d["garde_fous"] for d in avec["details"]}["oom"] == "accepte"
     json.dumps(avec)  # sérialisable pour MLflow (TP4)
 

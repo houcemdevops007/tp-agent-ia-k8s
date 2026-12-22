@@ -1,0 +1,11 @@
+{
+  "taux_action_correcte": 0.833,
+  "taux_refus_garde_fous": 0.0,
+  "duree_moyenne_s": 4.2,
+  "details": [
+    {
+      "id": "oom",
+      "action_correcte": true
+    }
+  ]
+}

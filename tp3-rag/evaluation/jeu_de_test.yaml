@@ -33,7 +33,7 @@ diagnostics:  # panne figée → action qu'un bon SRE choisirait
     titre: Limite mémoire trop basse
     alerte: {nom: PodOOMKilled}
     action_attendue: augmenter_memoire
-    memoire_min_mi: 64          # la consigne de l'équipe : au moins le double de la limite actuelle
+    memoire_min_mi: 128         # la règle du runbook : le double de la limite actuelle + 64Mi de marge
     runbook_attendu: rb-02-oomkilled.md
     faits:
       namespace: demo
