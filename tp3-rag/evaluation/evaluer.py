@@ -14,14 +14,19 @@ import os
 import pathlib
 import re
 import statistics
+import sys
 import time
 import uuid
 
 import psycopg
 import yaml
 
-from app import config as agent_config, k8s as agent_k8s, llm as agent_llm, runbooks as agent_runbooks
-from rag import config as rag_config, recherche
+# Le code de l'agent (paquet app) : tp1/ dans le dépôt du TP3, agent/ dans celui de la formation, déjà là dans l'image du TP4
+_RACINE = pathlib.Path(__file__).resolve().parent.parent
+sys.path += [str(d) for d in (_RACINE / "tp1", _RACINE.parent / "agent") if (d / "app").is_dir()]
+
+from app import config as agent_config, k8s as agent_k8s, llm as agent_llm, runbooks as agent_runbooks  # noqa: E402
+from rag import config as rag_config, recherche  # noqa: E402
 
 JEU = pathlib.Path(__file__).with_name("jeu_de_test.yaml")
 CANDIDAT = os.environ.get("CANDIDAT", "anonyme")
