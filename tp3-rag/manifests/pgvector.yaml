@@ -47,6 +47,7 @@ metadata:
   name: pgvector
   namespace: agent-ia
 spec:
+  type: ClusterIP            # adresse interne, joignable depuis les pods et les nœuds du cluster, pas de l'extérieur
   selector: {app: pgvector}
   ports:
     - {port: 5432, targetPort: 5432}
