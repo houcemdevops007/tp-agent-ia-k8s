@@ -8,6 +8,7 @@ metadata:
   namespace: mlops
 spec:
   serviceAccountName: argo-workflow    # a le droit de modifier la ConfigurationAgent (Role du TP4)
+  imagePullSecrets: [{name: harbor}]
   entrypoint: promouvoir
   ttlStrategy:
     secondsAfterCompletion: 86400

@@ -12,6 +12,7 @@ spec:
     metadata:
       labels: {app: anomalies}
     spec:
+      imagePullSecrets: [{name: harbor}]      # le même secret que agent-ia
       containers:
         - name: service
           image: IMAGE_MLOPS

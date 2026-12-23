@@ -124,9 +124,12 @@ argo submit -n mlops --serviceaccount argo-workflow --watch \
 <label class="etape"><input type="checkbox"><span>Configuration, droits et secrets</span></label>
 <div class="bloc"><pre><code>export IP_VM_OUTILS=172.16.x.x        # adresse de la VM MLflow / Langfuse (fiche du formateur)
 sed -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" tp4-mlops/manifests/00-mlops.yaml | kubectl apply -f -
-# le secret du RAG (TP3) et les clés Langfuse, copiés dans mlops
-kubectl -n agent-ia get secret rag-dsn -o yaml | sed 's/namespace: agent-ia/namespace: mlops/' \
-  | grep -v '^\s*\(uid\|resourceVersion\|creationTimestamp\):' | kubectl apply -f -
+# l'accès au registre (TP1) et à la base des runbooks (TP3), copiés dans mlops
+for s in harbor rag-dsn; do
+  kubectl -n agent-ia get secret $s -o yaml | sed 's/namespace: agent-ia/namespace: mlops/' \
+    | grep -v '^\s*\(uid\|resourceVersion\|creationTimestamp\):' | kubectl apply -f -
+done
+# les clés Langfuse
 kubectl -n mlops create secret generic langfuse --from-literal=LANGFUSE_HOST=$LANGFUSE_HOST \
   --from-literal=LANGFUSE_PUBLIC_KEY=$LANGFUSE_PUBLIC_KEY --from-literal=LANGFUSE_SECRET_KEY=$LANGFUSE_SECRET_KEY
 # seulement si votre agent utilise un moteur avec clé (OpenAI, Bedrock…) : la clé saisie dans la console, copiée sans s'afficher
@@ -270,6 +273,7 @@ et signale tout autre pod au comportement inhabituel.</code></pre></div>
 <table>
 <tr><th>Symptôme</th><th>Correction</th></tr>
 <tr><td>« workflowtaskresults.argoproj.io is forbidden »</td><td>Workflow lancé sans <code>serviceAccountName: argo-workflow</code>, ou hors du namespace <code>mlops</code></td></tr>
+<tr><td>Étapes en <code>ImagePullBackOff</code></td><td>Secret <code>harbor</code> absent du namespace <code>mlops</code> (étape 2), ou tag jamais poussé</td></tr>
 <tr><td>Étape <code>evaluer</code> : « Invalid Host header » ou connexion refusée vers MLflow</td><td>VM outils injoignable depuis le cluster, ou adresse absente de <code>MLFLOW_SERVER_ALLOWED_HOSTS</code> (voir <code>vm-outils/README.md</code>)</td></tr>
 <tr><td>Étape <code>evaluer</code> : « aucun essai n'a abouti »</td><td>Le modèle ne répond pas : clé absente (Secret <code>llm-cle</code>, étape 2), modèle inconnu du moteur, ou Ollama arrêté. Ce n'est pas compté comme une note</td></tr>
 <tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (étape 2)</td></tr>

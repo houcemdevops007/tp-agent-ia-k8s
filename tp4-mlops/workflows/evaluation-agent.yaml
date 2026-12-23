@@ -7,6 +7,7 @@ metadata:
   namespace: mlops
 spec:
   serviceAccountName: argo-workflow
+  imagePullSecrets: [{name: harbor}]   # registre privé (secret copié dans mlops, étape 2)
   entrypoint: principal
   parallelism: 2                       # Ollama est partagé par toute la classe : pas plus de 2 évaluations à la fois
   ttlStrategy:
