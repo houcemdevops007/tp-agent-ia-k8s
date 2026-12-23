@@ -1,4 +1,4 @@
-# TP3 (étape 3.4, variante dans le cluster) — indexer les runbooks avec un Job, sans port-forward.
+# TP3 (étape 3.4, variante dans le cluster) — indexer les runbooks avec un Job.
 # Les runbooks sont fournis par la ConfigMap « runbooks » (kubectl create configmap --from-file).
 apiVersion: batch/v1
 kind: Job
