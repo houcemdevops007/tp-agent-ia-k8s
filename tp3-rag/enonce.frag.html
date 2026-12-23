@@ -66,9 +66,23 @@ cd tp3-rag && . ../.venv/bin/activate && pip install -r requirements.txt</code><
 <div class="bloc"><pre><code>python -m rag.indexer runbooks/        # Bilan : 10 fichiers, ~50 morceaux, tous nouveaux
 python -m rag.indexer runbooks/        # Bilan : 0 nouveau, 0 supprimé
 kubectl -n agent-ia exec pgvector-0 -- psql -U rag -c "SELECT source, section, left(contenu, 60) FROM morceaux LIMIT 5;"</code></pre></div>
+<table>
+<tr><th>Commande</th><th>Ce qu'elle fait</th></tr>
+<tr><td><code>python -m rag.indexer runbooks/</code></td><td>Lit les fichiers <code>.md</code>, les découpe, demande un vecteur par morceau à Ollama et enregistre le tout dans PostgreSQL</td></tr>
+<tr><td>La même, une 2<sup>e</sup> fois</td><td>Compare les empreintes : rien n'a changé, donc rien n'est recalculé ni dupliqué. On peut la relancer sans risque</td></tr>
+<tr><td><code>kubectl exec … psql -c "SELECT …"</code></td><td>Ouvre <code>psql</code> dans le pod et affiche 5 morceaux, avec les 60 premiers caractères de chacun. Elle lit seulement, pour vérifier</td></tr>
+</table>
+<p><b>Où se fait l'indexation ?</b> Trois machines se partagent le travail :</p>
+<table>
+<tr><th>Où</th><th>Quoi</th></tr>
+<tr><td>Votre terminal (Python)</td><td>Lit et découpe les fichiers, pilote les deux autres</td></tr>
+<tr><td>Ollama (<code>OLLAMA_URL</code>)</td><td>Transforme chaque morceau en 768 nombres. PostgreSQL ne sait pas le faire</td></tr>
+<tr><td>Le pod <code>pgvector-0</code> (<code>RAG_DSN</code>)</td><td>Stocke textes et vecteurs, et tient à jour les index SQL (HNSW, plein texte) qui rendent la recherche rapide</td></tr>
+</table>
+<p>Le mot « indexer » a donc deux sens : préparer les documents (Python), et construire les index de la base (PostgreSQL, automatiquement à chaque <code>INSERT</code>).</p>
 <label class="etape"><input type="checkbox"><span>Modifier un runbook et réindexer</span></label>
 <p>Ajoutez une phrase dans la section « Correction » de <code>rb-02-oomkilled.md</code>, puis relancez l'indexation : un seul morceau est revectorisé, et l'ancienne version est supprimée.</p>
-<div class="note"><b>Variante dans le cluster.</b> Un Job fait la même chose, sans rien lancer sur le nœud : <code>kubectl -n agent-ia create configmap runbooks --from-file=runbooks/</code>, puis <code>sed "s#IMAGE_MCP#$IMAGE_MCP#" manifests/indexation-job.yaml | kubectl apply -f -</code>. Au TP4, un workflow s'en chargera automatiquement.</div>
+<div class="note"><b>Variante dans le cluster.</b> Un Job fait la même chose, sans rien lancer sur le nœud : <code>kubectl -n agent-ia create configmap runbooks --from-file=runbooks/</code>, puis <code>sed "s#IMAGE_MCP#$IMAGE_MCP#" manifests/indexation-job.yaml | kubectl apply -f -</code>. L'automatiser à chaque changement est un des défis du TP4.</div>
 
 <h2 id="s4"><span class="n">4</span>Chercher, et mesurer la recherche</h2>
 <label class="etape"><input type="checkbox"><span>Essayer quelques questions</span></label>
