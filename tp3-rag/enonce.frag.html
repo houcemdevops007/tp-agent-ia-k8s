@@ -139,11 +139,23 @@ cd ../tp2-mcp && python -m agent.enqueteur --namespace demo --pod $(kubectl -n d
 
 <h2 id="s6"><span class="n">6</span>Évaluer l'agent : avec ou sans RAG ?</h2>
 <p>Le jeu de test contient 6 pannes figées, avec l'action qu'un bon SRE choisirait. Pour l'OOM, la bonne réponse exige au moins 128Mi (règle du runbook), alors que le modèle seul propose en général 64Mi. <code>evaluer_diagnostics()</code> rejoue chaque panne avec le diagnostic du TP1, note l'action et vérifie les garde-fous.</p>
-<label class="etape"><input type="checkbox"><span>Préparer Langfuse (fiche reçue du formateur)</span></label>
+<label class="etape"><input type="checkbox"><span>☸ Cluster : préparer Langfuse</span></label>
+<p>Où trouver chaque valeur :</p>
+<table>
+<tr><th>Variable</th><th>Où la trouver</th></tr>
+<tr><td><code>CANDIDAT</code></td><td>Votre identifiant, le même qu'aux TP précédents. Il sert à filtrer vos traces</td></tr>
+<tr><td><code>LANGFUSE_HOST</code></td><td>L'adresse de la VM outils (TP0), port 3000</td></tr>
+<tr><td><code>LANGFUSE_PUBLIC_KEY</code>, <code>LANGFUSE_SECRET_KEY</code></td><td>Fiche du formateur. <b>Formateur</b> : sur la VM outils, dossier <code>vm-outils</code>, <code>grep LANGFUSE_INIT_PROJECT .env</code>. Ou dans Langfuse : projet → Settings → API Keys → Create (la clé secrète ne s'affiche qu'une fois)</td></tr>
+<tr><td><code>OLLAMA_MODELE</code></td><td>Le modèle à évaluer : <code>curl -s http://172.16.3.60:11434/api/tags</code></td></tr>
+</table>
+<p>Dans le terminal où vous lancerez l'évaluation :</p>
 <div class="bloc"><pre><code>export CANDIDAT=prenom-nom
 export LANGFUSE_HOST=http://IP_VM_OUTILS:3000
 export LANGFUSE_PUBLIC_KEY=pk-lf-...   LANGFUSE_SECRET_KEY=sk-lf-...
 export OLLAMA_MODELE=qwen2.5:7b</code></pre></div>
+<p>Vérifiez les clés avant de continuer : la commande doit afficher le nom du projet, et non « Unauthorized ».</p>
+<div class="bloc"><pre><code>curl -s -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" $LANGFUSE_HOST/api/public/projects; echo
+echo "${RAG_DSN:+RAG_DSN ok} ${OLLAMA_URL:+OLLAMA_URL ok}"      # vides ? relancez les export de la partie 2</code></pre></div>
 <p>Créez votre compte Langfuse (« Sign up ») : vous rejoignez automatiquement le projet « Formation agent IA ».</p>
 <label class="etape"><input type="checkbox"><span>Mesurer sans RAG, puis avec</span></label>
 <div class="bloc"><pre><code>cd ../tp3-rag

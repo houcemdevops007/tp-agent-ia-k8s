@@ -21,6 +21,7 @@ echo "Clés du projet Langfuse :"
 if curl -fsS -m 5 -u "${LANGFUSE_INIT_PROJECT_PUBLIC_KEY}:${LANGFUSE_INIT_PROJECT_SECRET_KEY}" \
      "http://localhost:3000/api/public/projects" | grep -q formation-agent-ia; then
   echo "  projet formation-agent-ia accessible avec les clés du .env : OK"
+  echo "  pour les afficher : grep LANGFUSE_INIT_PROJECT .env"
 else echo "  ÉCHEC : projet ou clés introuvables (premier démarrage pas terminé ?)"; ok=1; fi
 echo
 echo "Conteneurs :"
