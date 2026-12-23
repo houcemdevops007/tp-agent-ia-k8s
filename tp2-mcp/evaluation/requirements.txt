@@ -1,0 +1,3 @@
+# En plus de serveur/ et agent/ : le moteur OpenAI, comme dans l image de l agent (TP1)
+langchain-openai==1.8.11
+PyYAML>=6

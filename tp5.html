@@ -42,6 +42,7 @@ pre code{background:none;padding:0;font-size:inherit;color:inherit}
 details.reponse{margin:-8px 0 16px;padding:0 16px 8px;background:var(--papier);border-left:4px solid var(--encre)}
 details.reponse summary{cursor:pointer;color:var(--vert);font-weight:600}
 table{border-collapse:collapse;width:100%;margin:14px 0;background:var(--papier);font-size:.95rem}
+td,th{overflow-wrap:anywhere}
 th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--trait)}
 th{background:#eef0eb}
 .schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
@@ -191,16 +192,16 @@ kubectl apply -f manifests/scenarios/03-api-commandes.yaml     # une vraie panne
 <details class="reponse"><summary>Réponse</summary><p>N'importe qui sur le réseau peut interroger votre cluster : logs, événements, métriques, qui contiennent parfois des secrets ou des données personnelles. Et chaque question consomme Ollama, partagé par la classe. Si vous l'ouvrez, protégez-la (authentification basique de n8n au minimum) et limitez les outils.</p></details>
 
 <h2 id="s4"><span class="n">4</span>W3 — Évaluation hebdomadaire et promotion approuvée</h2>
-<p>Au TP4, la promotion était automatique dès que le seuil était atteint. Ici, n8n lance l'évaluation, attend la fin, résume le classement MLflow et demande l'accord d'un humain avant de promouvoir.</p>
+<p>Au TP4, vous lancez l'examen et validez la mise en service depuis la console. Ici, n8n s'en charge chaque semaine : il lance le même pipeline, attend la fin, résume le classement MLflow et demande l'accord d'un humain par email. Si aucune configuration ne fait mieux que celle en service, il s'arrête sans rien envoyer.</p>
 <label class="etape"><input type="checkbox"><span>Installer le WorkflowTemplate de promotion</span></label>
-<p><code>promotion-agent</code> ne refait pas l'évaluation : il reprend les runs MLflow d'un workflow déjà terminé et appelle l'étape <code>choisir</code> du TP4 avec la promotion activée. Les garde-fous restent : seuil et comparaison au champion.</p>
-<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:1.0
+<p><code>promotion-agent</code> ne refait pas l'évaluation : il reprend les runs MLflow d'un workflow déjà terminé et appelle l'étape <code>choisir</code> du TP4 avec la promotion activée. Les conditions restent : seuil, aucune action bloquée par les garde-fous, mieux que la configuration en service.</p>
+<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" tp5-n8n/workflows/promotion-agent.yaml | kubectl apply -f -
 argo template list -n mlops</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Lire le workflow</span></label>
 <table>
 <tr><th>Nœud</th><th>Appel</th></tr>
-<tr><td>Lancer l'évaluation</td><td><code>POST /api/v1/workflows/mlops/submit</code> : <code>resourceKind: WorkflowTemplate</code>, <code>resourceName: evaluation-agent</code>, <code>promouvoir=false</code></td></tr>
+<tr><td>Lancer l'évaluation</td><td><code>POST /api/v1/workflows/mlops/submit</code> : <code>resourceKind: WorkflowTemplate</code>, <code>resourceName: evaluation-agent</code>, <code>promouvoir=non</code></td></tr>
 <tr><td>Attendre → État du workflow → Terminé ?</td><td>Boucle : toutes les 60 s, <code>GET /api/v1/workflows/mlops/&lt;nom&gt;</code>, jusqu'à <code>Succeeded</code>, <code>Failed</code> ou <code>Error</code></td></tr>
 <tr><td>Expérience MLflow → Runs de l'évaluation</td><td>API REST de MLflow : <code>experiments/get-by-name</code>, puis <code>runs/search</code> filtré sur <code>tags.workflow</code></td></tr>
 <tr><td>Classement</td><td>Code : <code>w3-classement.js</code></td></tr>
@@ -215,7 +216,7 @@ argo logs -n mlops @latest
 kubectl -n agent-ia get confagent agent -o jsonpath='{.spec.modele} | {.spec.consignes}'; echo</code></pre></div>
 <div class="note"><b>Le lien d'approbation</b> pointe vers <code>http://IP_VM_OUTILS:5678/webhook-waiting/…</code>, construit à partir de <code>WEBHOOK_URL</code> de la VM. Si le lien ouvre <code>localhost</code>, cette variable est mal réglée sur la VM.</div>
 <div class="question"><b>Question.</b> Le formateur clique « Promouvoir », mais la configuration de l'agent ne change pas. Pourquoi est-ce possible et normal ?</div>
-<details class="reponse"><summary>Réponse</summary><p>L'approbation autorise la promotion, elle ne la force pas : <code>choisir_meilleure</code> vérifie encore le seuil et la comparaison au champion. Si la meilleure configuration n'est pas strictement meilleure que celle en place, rien ne change et le journal du workflow le dit. Le contrôle humain s'ajoute aux portes de qualité, il ne les remplace pas.</p></details>
+<details class="reponse"><summary>Réponse</summary><p>L'approbation autorise la promotion, elle ne la force pas : <code>choisir_meilleure</code> revérifie tout, y compris que la configuration de l'agent n'a pas changé depuis l'examen. Si quelqu'un l'a modifiée entre-temps, rien ne change et le journal du workflow le dit. Le contrôle humain s'ajoute aux portes de qualité, il ne les remplace pas.</p></details>
 <div class="question"><b>Question.</b> L'API d'Argo est ouverte sans authentification (<code>authModes: [server]</code> au TP4). Qu'est-ce que cela permet depuis n8n, et en production ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Tout client du réseau peut lancer n'importe quel template du namespace <code>mlops</code>, dont <code>promotion-agent</code> : l'approbation de n8n se contourne en un <code>curl</code>. En production : mode <code>client</code> avec un jeton de compte de service limité à <code>submit</code> sur ce namespace, stocké dans un identifiant n8n (Header Auth), et l'API Argo non exposée hors du réseau d'administration.</p></details>
 

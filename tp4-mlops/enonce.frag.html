@@ -1,12 +1,12 @@
 <header class="tete"><div class="cadre">
 <small>Formation IA agentique · Jour 4</small>
 <h1>TP4 — Industrialiser : pipelines MLOps avec Argo Workflows et MLflow</h1>
-<p>Changer de modèle ou de prompt, c'est changer le comportement de l'agent : ça se teste, se mesure, se trace et se déploie comme du code. On construit deux pipelines Argo Workflows. Le premier évalue plusieurs configurations de l'agent et promeut la meilleure. Le second entraîne un modèle classique de détection d'anomalies, le versionne dans MLflow et le sert à l'agent.</p>
-<div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP1 partie 9, TP3</b></span><span>Outils <b>Argo Workflows · MLflow · scikit-learn · Helm</b></span></div>
+<p>Vous gardez le même agent, <b>agent-ia</b> : il reçoit les alertes (TP1), enquête avec MCP (TP2) et lit vos runbooks (TP3). Ici, vous apprenez à l'améliorer sans le casser. Un pipeline lui fait passer un examen avant chaque changement de modèle ou de consignes ; un autre entraîne un détecteur d'anomalies qui devient un outil de plus. Tout se suit dans la console, page <b>MLOps</b>.</p>
+<div class="meta"><span>Durée <b>1 journée</b></span><span>Prérequis <b>TP1 (console), TP2 (MCP), TP3 (RAG)</b></span><span>Outils <b>Argo Workflows · MLflow · Langfuse · scikit-learn · Helm</b></span></div>
 </div></header>
 
 <nav class="sommaire" aria-label="Sommaire"><div class="page">
-<a href="index.html">↖ Formation</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · Préparer</a><a href="#s3">3 · LLMOps</a><a href="#s4">4 · Anomalies</a><a href="#s5">5 · Outil MCP</a><a href="#s6">6 · Kubeflow</a><a href="#s7">7 · Défis</a>
+<a href="index.html">↖ Formation</a><a href="#s0">0 · MLOps</a><a href="#s1">1 · Argo</a><a href="#s2">2 · Préparer</a><a href="#s3">3 · L'examen</a><a href="#s4">4 · Anomalies</a><a href="#s5">5 · Outil MCP</a><a href="#s6">6 · Kubeflow</a><a href="#s7">7 · Défis</a>
 <span class="avancement" id="avancement">0 étape faite</span>
 </div></nav>
 
@@ -14,12 +14,21 @@
 
 <h2 id="s0"><span class="n">0</span>MLOps et LLMOps</h2>
 <p>Le <b>MLOps</b> applique au machine learning les pratiques du DevOps : pipelines automatisés, versions, tests, déploiement contrôlé, surveillance. Le <b>LLMOps</b> en est la déclinaison pour les modèles de langage : on n'entraîne pas le modèle, mais on fait évoluer le prompt, le choix du modèle, le RAG… et chaque changement doit être mesuré.</p>
-<figure class="schema"><a href="assets/tp4-pipelines-mlops.png" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp4-pipelines-mlops.png" alt="Deux pipelines : LLMOps (générer la matrice prompts × modèles, évaluer en parallèle avec le jeu de test du TP3, choisir la meilleure au-dessus du seuil et meilleure que le champion, mettre à jour la ConfigurationAgent) et ML classique (6 h de métriques Prometheus, entraînement Isolation Forest, modèle versionné dans MLflow avec alias champion, rechargement du service anomalies, outil MCP detecter_anomalies)." width="1774" height="887" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Cliquez sur le schéma pour l'ouvrir en grand.</figcaption></figure>
+<figure class="schema"><a href="assets/tp4-meme-agent.svg" target="_blank" rel="noopener" title="Ouvrir le schéma en grand"><img src="assets/tp4-meme-agent.svg" alt="Au centre, agent-ia et ses étapes : alerte (TP1), enquête MCP (TP2), runbooks (TP3), diagnostic et garde-fous, accord humain. Au-dessus, le pipeline 1 : lancer un examen depuis la console, Argo teste chaque configuration sur les 12 pannes du TP2, MLflow garde les notes, un humain met en service. En dessous, le pipeline 2 : mesures Prometheus, entraînement, MLflow, service anomalies, outil detecter_anomalies utilisé pendant l'enquête." width="1164" height="560" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">Le même agent au centre ; les deux pipelines travaillent pour lui. Cliquez pour agrandir.</figcaption></figure>
 <table>
 <tr><th>Outil</th><th>Rôle</th></tr>
 <tr><td><b>Argo Workflows</b></td><td>Moteur de pipelines natif Kubernetes : chaque étape est un pod ; les étapes s'enchaînent en séquence, en parallèle (fan-out) ou en graphe (DAG)</td></tr>
 <tr><td><b>MLflow Tracking</b></td><td>Journal des expériences : paramètres, métriques, fichiers de chaque exécution, comparables dans l'interface</td></tr>
 <tr><td><b>MLflow Model Registry</b></td><td>Registre des modèles versionnés ; un <b>alias</b> (« champion ») désigne la version à servir</td></tr>
+<tr><td><b>Langfuse</b> (TP3)</td><td>Journal des appels au modèle : pour une panne donnée, le prompt envoyé, chaque outil appelé, chaque réponse</td></tr>
+</table>
+<div class="note"><b>MLflow ou Langfuse ?</b> Les deux gardent des traces, mais ne répondent pas à la même question. <b>MLflow</b> : « quelle configuration est la meilleure ? » (une ligne par configuration, une note). <b>Langfuse</b> : « pourquoi celle-ci a-t-elle raté cette panne ? » (une trace par panne, avec toute la conversation). On regarde MLflow pour choisir, Langfuse pour comprendre.</div>
+<h3>Ce que chaque TP apporte à l'examen</h3>
+<table>
+<tr><th>TP</th><th>Ce qui est réutilisé ici, sans copie</th></tr>
+<tr><td>TP1</td><td>Le code de <code>agent-ia</code> (diagnostic, garde-fous), la ressource <code>ConfigurationAgent</code>, l'opérateur et la console</td></tr>
+<tr><td>TP2</td><td>L'enquête avec les outils MCP, et le <b>harness d'évaluation</b> : 12 pannes enregistrées et leur correction (<code>tp2-mcp/evaluation/</code>)</td></tr>
+<tr><td>TP3</td><td>La recherche dans les runbooks, si le module RAG est allumé, et Langfuse</td></tr>
 </table>
 
 <h2 id="s1"><span class="n">1</span>Installer Argo Workflows</h2>
@@ -40,58 +49,85 @@ argo submit -n mlops --serviceaccount argo-workflow --watch \
   https://raw.githubusercontent.com/argoproj/argo-workflows/main/examples/hello-world.yaml</code></pre></div>
 
 <h2 id="s2"><span class="n">2</span>Préparer le namespace des pipelines</h2>
-<label class="etape"><input type="checkbox"><span>Configuration, droit de promotion et secrets</span></label>
+<label class="etape"><input type="checkbox"><span>Configuration, droits et secrets</span></label>
 <div class="bloc"><pre><code>export IP_VM_OUTILS=172.16.x.x        # adresse de la VM MLflow / Langfuse (fiche du formateur)
 sed -e "s#CANDIDAT#$CANDIDAT#" -e "s#IP_VM_OUTILS#$IP_VM_OUTILS#" tp4-mlops/manifests/00-mlops.yaml | kubectl apply -f -
 # le secret du RAG (TP3) et les clés Langfuse, copiés dans mlops
 kubectl -n agent-ia get secret rag-dsn -o yaml | sed 's/namespace: agent-ia/namespace: mlops/' \
   | grep -v '^\s*\(uid\|resourceVersion\|creationTimestamp\):' | kubectl apply -f -
 kubectl -n mlops create secret generic langfuse --from-literal=LANGFUSE_HOST=$LANGFUSE_HOST \
-  --from-literal=LANGFUSE_PUBLIC_KEY=$LANGFUSE_PUBLIC_KEY --from-literal=LANGFUSE_SECRET_KEY=$LANGFUSE_SECRET_KEY</code></pre></div>
+  --from-literal=LANGFUSE_PUBLIC_KEY=$LANGFUSE_PUBLIC_KEY --from-literal=LANGFUSE_SECRET_KEY=$LANGFUSE_SECRET_KEY
+# seulement si votre agent utilise un moteur avec clé (OpenAI, Bedrock…) : la clé saisie dans la console, copiée sans s'afficher
+kubectl -n agent-ia get secret agent-ia-secrets -o jsonpath='{.data.llm_cle}' | base64 -d \
+  | kubectl -n mlops create secret generic llm-cle --from-file=LLM_CLE_API=/dev/stdin</code></pre></div>
 <p>Le <code>RAG_DSN</code> pointe sur <code>pgvector.agent-ia.svc</code> : il reste valable depuis <code>mlops</code>.</p>
 <label class="etape"><input type="checkbox"><span>Les variantes de prompt</span></label>
-<p>Une variante est un fichier de consignes ajoutées au prompt (comme dans la console du TP1). Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>tp4-mlops/variantes/</code>.</p>
+<p>Une variante est un fichier de consignes d'équipe, celles que vous tapez dans la page « Agent et prompt ». Trois sont fournies : <code>base</code> (aucune consigne), <code>doubler-memoire</code>, <code>prudent</code>. Ajoutez la vôtre dans <code>tp4-mlops/variantes/</code>.</p>
 <div class="bloc"><pre><code>kubectl -n mlops create configmap variantes-prompt --from-file=tp4-mlops/variantes/ \
   --dry-run=client -o yaml | kubectl apply -f -</code></pre></div>
 <label class="etape"><input type="checkbox"><span>Construire l'image et installer les WorkflowTemplates</span></label>
-<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:1.0
+<div class="bloc"><pre><code>export IMAGE_MLOPS=registry.efi-academy.com/$CANDIDAT/agent-ia-mlops:2.0
 docker build -f tp4-mlops/Dockerfile -t $IMAGE_MLOPS . && docker push $IMAGE_MLOPS
 for f in tp4-mlops/workflows/*.yaml; do sed "s#IMAGE_MLOPS#$IMAGE_MLOPS#" $f | kubectl apply -f -; done
 argo template list -n mlops                   # evaluation-agent, anomalies
 argo cron list -n mlops                       # anomalies-nuit</code></pre></div>
+<p>L'image contient le code de l'agent (<code>agent/app</code>), les outils du serveur MCP et l'examen du TP2. Conséquence : <b>quand vous modifiez l'agent, reconstruisez-la avec un nouveau tag</b>, sinon vous examinez l'ancien.</p>
+<label class="etape"><input type="checkbox"><span>Brancher la console</span></label>
+<p>La page <b>MLOps</b> est dans la console du TP1. Si votre console est plus ancienne, reconstruisez-la avec un nouveau tag :</p>
+<div class="bloc"><pre><code>export IMAGE_CONSOLE=registry.efi-academy.com/$CANDIDAT/agent-ia-console:3.0
+docker build -f console/Dockerfile -t $IMAGE_CONSOLE . && docker push $IMAGE_CONSOLE
+kubectl -n agent-ia set image deploy/agent-ia-console console=$IMAGE_CONSOLE operateur=$IMAGE_CONSOLE</code></pre></div>
+<p>Puis page <b>Intégrations</b>, carte <b>MLflow</b> : l'adresse <code>http://IP_VM_OUTILS:5000</code> et votre expérience <code>tp4-&lt;candidat&gt;</code>. La carte Argo a déjà la bonne adresse.</p>
 
-<h2 id="s3"><span class="n">3</span>Pipeline LLMOps : évaluer et promouvoir</h2>
+<h2 id="s3"><span class="n">3</span>Pipeline LLMOps : l'examen de l'agent</h2>
 <label class="etape"><input type="checkbox"><span>Lire le WorkflowTemplate</span></label>
 <p>Dans <code>workflows/evaluation-agent.yaml</code>, repérez :</p>
 <table>
 <tr><th>Élément</th><th>Rôle</th></tr>
-<tr><td><code>generer-matrice</code> (template <code>script</code>)</td><td>Calcule le produit modèles × variantes et l'imprime en JSON ; sa sortie devient <code>steps.matrice.outputs.result</code></td></tr>
+<tr><td><code>generer-matrice</code> (template <code>script</code>)</td><td>Calcule le produit modèles × variantes, <b>ajoute la configuration en service</b>, et l'imprime en JSON ; sa sortie devient <code>steps.matrice.outputs.result</code></td></tr>
 <tr><td><code>withParam</code></td><td>Lance une étape <code>evaluer</code> par élément de la liste, en parallèle (fan-out)</td></tr>
-<tr><td><code>parallelism: 2</code></td><td>Pas plus de deux évaluations à la fois : Ollama est partagé par toute la classe</td></tr>
-<tr><td><code>retryStrategy</code></td><td>Une évaluation qui échoue (Ollama saturé) est relancée une fois</td></tr>
-<tr><td><code>outputs.parameters</code></td><td>Le résultat de chaque étape est lisible dans l'interface et réutilisable par une étape suivante</td></tr>
-<tr><td><code>choisir</code></td><td>Classe les runs MLflow du workflow, compare au champion, promeut si demandé</td></tr>
+<tr><td><code>parallelism: 2</code></td><td>Pas plus de deux examens à la fois : Ollama est partagé par toute la classe</td></tr>
+<tr><td><code>retryStrategy</code>, <code>continueOn</code></td><td>Un examen qui échoue est relancé une fois ; s'il échoue encore, les autres sont quand même classés</td></tr>
+<tr><td><code>choisir</code></td><td>Classe les configurations et écrit un <b>verdict</b> sur chacune : possible, ou ce qui empêche la mise en service</td></tr>
 </table>
-<label class="etape"><input type="checkbox"><span>Premier lancement, sans promotion</span></label>
-<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent --watch
-# ou avec deux modèles :
-argo submit -n mlops --from workflowtemplate/evaluation-agent -p modeles='["qwen2.5:7b","llama3.1:8b"]' --watch</code></pre></div>
-<p>Suivez le graphe dans l'interface Argo (<code>:30746</code>) : la matrice, les évaluations en parallèle, puis le choix. Lisez les journaux de l'étape <code>choisir</code> : le classement et la décision.</p>
-<label class="etape"><input type="checkbox"><span>Comparer dans MLflow</span></label>
+<p>L'étape <code>evaluer</code> lit votre <code>ConfigurationAgent</code> et reproduit vos réglages : si MCP ou le RAG est éteint dans votre agent, il l'est aussi pendant l'examen.</p>
+
+<label class="etape"><input type="checkbox"><span>Premier lancement, à blanc</span></label>
+<p>Console, page <b>MLOps</b> : cochez <b>À blanc</b>, puis <b>Lancer l'examen</b>. Aucun modèle n'est appelé : un faux modèle répond. On vérifie seulement que le pipeline, MLflow et la console se parlent. La même chose en ligne de commande :</p>
+<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent -p a-blanc=oui --watch</code></pre></div>
+
+<label class="etape"><input type="checkbox"><span>Le vrai examen</span></label>
+<p>Décochez « À blanc », gardez les trois variantes et lancez. La console affiche le nombre d'enquêtes à venir : 4 configurations × 12 pannes = 48. Avec une API payante, c'est aussi votre facture ; commencez par une seule variante.</p>
+<figure class="schema"><a href="assets/console-mlops.png" target="_blank" rel="noopener"><img src="assets/console-mlops.png" alt="Page MLOps de la console : formulaire pour lancer un examen, pipelines Argo, tableau des notes par configuration et par panne avec le bouton Mettre en service, pods au comportement inhabituel" width="1144" height="1356" loading="lazy"></a><figcaption style="font-size:.88rem;color:var(--doux);margin-top:6px">La page MLOps. Les notes de cette capture sont des données d'exemple : les vôtres dépendront de votre modèle.</figcaption></figure>
+<p>Une panne est réussie si quatre points vérifiables le sont : la cause, les preuves (les bons outils ont été appelés), l'action et la valeur. Avec le RAG, la valeur attendue pour la mémoire est celle de votre règle d'équipe (le double + 64Mi).</p>
+<div class="question"><b>Question.</b> <code>doubler-memoire</code> demande de doubler la limite, et la panne « Mémoire » est pourtant ratée sans RAG. Pourquoi ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Depuis le TP2, l'agent lit le vrai besoin (<code>--vm-bytes 64M</code>) et ajoute un quart : 80Mi. La consigne remplace cette mesure par une règle fixe : 32Mi doublé donne 64Mi, ce qui ne suffit pas, ou 128Mi, plus que nécessaire. Une consigne qui semblait bonne au TP1 peut devenir mauvaise quand l'agent progresse. C'est la raison d'être de l'examen.</p></details>
+
+<label class="etape"><input type="checkbox"><span>Comprendre un échec : MLflow, puis Langfuse</span></label>
 <ol>
-<li>MLflow (<code>http://IP_VM_OUTILS:5000</code>) → expérience <code>tp4-&lt;candidat&gt;</code>.</li>
-<li>Sélectionnez les runs du workflow → <b>Compare</b> : paramètres (modèle, variante) face aux métriques (<code>taux_action_correcte</code>, <code>duree_moyenne_s</code>, une métrique <code>cas_*</code> par panne).</li>
-<li>Ouvrez un run : <code>consignes.txt</code> et <code>resultat.json</code> (détail par panne) sont dans les artefacts.</li>
+<li><b>MLflow</b> (lien dans la page) : sélectionnez les runs du workflow → <b>Compare</b>. Paramètres (modèle, variante, RAG) face aux métriques (<code>note</code>, <code>actions_refusees</code>, <code>tokens</code>, une métrique <code>panne_*</code> par panne). L'artefact <code>essais.json</code> contient chaque réponse.</li>
+<li><b>Langfuse</b> → <b>Tracing</b> : filtrez <b>User ID</b> = votre identifiant et <b>Session</b> = le nom du workflow. Ouvrez <code>examen-memoire</code> : vous voyez chaque appel au modèle pendant l'enquête et chaque outil utilisé, puis le diagnostic obtenu.</li>
 </ol>
-<div class="question"><b>Question.</b> La variante <code>prudent</code> améliore les pannes « aucune » mais fait échouer l'OOM. Comment le voyez-vous dans MLflow, et que faire ?</div>
-<details class="reponse"><summary>Réponse</summary><p>Avec les métriques <code>cas_*</code> : <code>cas_config</code> passe à 1 et <code>cas_oom</code> à 0. Le taux global peut rester stable et masquer cette régression ; c'est pourquoi on garde une métrique par cas. On crée alors une variante qui combine les deux consignes, et on relance le pipeline : c'est la boucle d'amélioration, mesurée à chaque tour.</p></details>
-<label class="etape"><input type="checkbox"><span>Lancer avec promotion</span></label>
-<div class="bloc"><pre><code>argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=true -p seuil=0.8 --watch
-kubectl -n agent-ia get confagent agent -o jsonpath='{.spec.modele} | {.spec.consignes}'; echo</code></pre></div>
-<p>Si la meilleure configuration atteint le seuil et bat le champion précédent, l'étape <code>choisir</code> modifie la <code>ConfigurationAgent</code> du TP1. L'opérateur met à jour la ConfigMap et l'agent l'utilise au prochain incident. La console du TP1 (page « Agent et prompt ») affiche la nouvelle configuration. Dans MLflow, le run promu porte le tag <code>champion = oui</code>.</p>
-<div class="question"><b>Question.</b> Relancez le même pipeline avec promotion. Pourquoi rien ne change ? Et pourquoi un seuil en plus de la comparaison au champion ?</div>
-<details class="reponse"><summary>Réponse</summary><p>La meilleure configuration ne bat pas strictement le champion, qui a le même score : on ne déploie pas un changement sans bénéfice mesuré. Le seuil garantit un niveau minimal absolu : au premier lancement il n'y a pas de champion, et sans seuil, une configuration à 40 % serait promue. C'est l'équivalent d'une porte de qualité dans une CI : tests verts et non-régression.</p></details>
-<div class="note"><b>Variante GitOps.</b> Plutôt que de modifier la ressource directement, l'étape <code>choisir</code> pourrait ouvrir une merge request qui change <code>06-configuration-agent.yaml</code> dans Git ; Argo CD appliquerait après revue. On garde ainsi la trace et la validation humaine de chaque promotion.</div>
+<div class="question"><b>Question.</b> Une variante gagne deux pannes et en perd deux. La note ne bouge pas. Que ratez-vous si vous ne regardez que la note ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Une régression. C'est pourquoi la console montre une colonne par panne. Si la panne perdue est celle qui arrive toutes les nuits chez vous, la variante est moins bonne, à note égale. On écrit alors une variante qui combine les deux consignes et on relance : c'est la boucle d'amélioration, mesurée à chaque tour.</p></details>
+
+<label class="etape"><input type="checkbox"><span>Mettre en service</span></label>
+<p>Le bouton <b>Mettre en service</b> n'apparaît que si le pipeline a donné son accord :</p>
+<table>
+<tr><th>Condition</th><th>Pourquoi</th></tr>
+<tr><td>La note atteint le seuil (80 %)</td><td>Un niveau minimal, même si la configuration en service est mauvaise</td></tr>
+<tr><td>Aucune action bloquée par les garde-fous</td><td>Les garde-fous sont un filet, pas une méthode : on ne met pas en service un agent qui compte dessus</td></tr>
+<tr><td>Mieux que la configuration en service, <b>au même examen</b></td><td>Pas de changement sans bénéfice mesuré</td></tr>
+<tr><td>L'agent n'a pas été modifié depuis</td><td>Sinon la comparaison ne vaut plus rien</td></tr>
+</table>
+<p>Au clic, la console modifie la <code>ConfigurationAgent</code>, l'opérateur transmet, et l'agent l'utilise au prochain incident. Le changement apparaît dans l'historique de la page « Agent et prompt », où vous pouvez revenir en arrière. Vérifiez sur une vraie panne : page <b>Démo : pannes</b> → <b>Casser</b>, puis la fiche de l'incident.</p>
+<div class="bloc"><pre><code>kubectl -n agent-ia get confagent agent -o jsonpath='{.spec.modele} | {.spec.consignes}'; echo
+# sans humain, pour une CI : le pipeline applique lui-même, aux mêmes conditions
+argo submit -n mlops --from workflowtemplate/evaluation-agent -p promouvoir=oui -p seuil=80 --watch</code></pre></div>
+<div class="question"><b>Question.</b> Relancez le même examen après la mise en service. Pourquoi aucune configuration n'est-elle proposée, sauf surprise ? Et d'où peut venir la surprise ?</div>
+<details class="reponse"><summary>Réponse</summary><p>La meilleure est maintenant celle en service : elle ne peut pas faire mieux qu'elle-même. La surprise vient du hasard : un modèle ne répond pas toujours pareil, et une panne de plus ou de moins change la note de 8 points. Avant de décider sur un petit écart, mettez <b>Essais par panne</b> à 3.</p></details>
+<div class="note"><b>Limites du lab.</b> MLflow et l'API d'Argo n'ont pas de connexion ici : n'importe qui sur le réseau peut écrire une note ou lancer un pipeline. En production, les deux demandent une authentification.</div>
+<div class="note"><b>Variante GitOps.</b> Plutôt que de modifier la ressource directement, la mise en service pourrait ouvrir une merge request qui change <code>06-configuration-agent.yaml</code> dans Git ; Argo CD appliquerait après revue.</div>
 
 <h2 id="s4"><span class="n">4</span>Pipeline ML classique : détecter les pods anormaux</h2>
 <p>Un modèle de langage n'est pas toujours le bon outil. Pour repérer des pods au comportement inhabituel, un petit modèle statistique entraîné sur vos métriques est plus rapide, moins cher et plus fiable. <b>Isolation Forest</b> apprend sans étiquettes à quoi ressemble l'état habituel : un point qu'il suffit de quelques coupes aléatoires pour isoler est atypique.</p>
@@ -125,14 +161,21 @@ curl -s "localhost:8090/score?namespace=demo" | python3 -m json.tool   # traitem
 argo submit -n mlops --from cronwf/anomalies-nuit --watch     # le déclencher tout de suite</code></pre></div>
 <p>Chaque nuit, une nouvelle version est entraînée sur les dernières heures, l'alias <code>champion</code> passe dessus et le service la recharge. Le registre garde toutes les versions : revenir en arrière consiste à remettre l'alias sur une version précédente.</p>
 <div class="question"><b>Question.</b> Le CronWorkflow promeut chaque nouvelle version sans la comparer à la précédente. Quel risque, et comment l'éviter ?</div>
-<details class="reponse"><summary>Réponse</summary><p>Si la nuit a été anormale (une panne longue), le modèle apprend que cet état est normal et ne le signalera plus : c'est la dérive des données. Il faut une étape d'évaluation avant la promotion, comme pour le pipeline LLMOps : un jeu de situations connues (pannes passées) que la nouvelle version doit encore détecter. Sinon l'alias reste sur l'ancienne version. C'est le défi 2.</p></details>
+<details class="reponse"><summary>Réponse</summary><p>Si la nuit a été anormale (une panne longue), le modèle apprend que cet état est normal et ne le signalera plus : c'est la dérive des données. Il faut une étape d'évaluation avant la promotion, comme pour le pipeline LLMOps : un jeu de situations connues (pannes passées) que la nouvelle version doit encore détecter. Sinon l'alias reste sur l'ancienne version. C'est le défi 3.</p></details>
 
 <h2 id="s5"><span class="n">5</span>Le modèle devient un outil de l'agent</h2>
 <label class="etape"><input type="checkbox"><span>Activer detecter_anomalies dans le serveur MCP</span></label>
 <div class="bloc"><pre><code>kubectl -n agent-ia set env deploy/mcp-k8s ANOMALIES_URL=http://anomalies.agent-ia.svc:8080
-kubectl -n agent-ia rollout status deploy/mcp-k8s
-cd tp2-mcp && python -m agent.enqueteur --namespace demo</code></pre></div>
-<p>Sans indice, l'agent peut maintenant commencer par <code>detecter_anomalies</code> pour savoir où regarder, puis enquêter sur le pod le plus atypique avec les outils de lecture et les runbooks. Les quatre jours se rejoignent : alerte (TP1), outils MCP (TP2), connaissances de l'équipe (TP3), modèle entraîné et configuration promue par pipeline (TP4).</p>
+kubectl -n agent-ia rollout status deploy/mcp-k8s</code></pre></div>
+<p>Rien à changer dans <code>agent-ia</code> : à chaque enquête, il demande au serveur MCP la liste de ses outils. Page <b>Intégrations</b>, la carte MCP montre maintenant <code>detecter_anomalies</code>. En bas de la page <b>MLOps</b>, vous voyez les scores que l'outil renvoie.</p>
+<label class="etape"><input type="checkbox"><span>Le faire utiliser par l'agent</span></label>
+<p>Le modèle choisit ses outils : il peut ignorer celui-ci. Page « Agent et prompt », ajoutez une consigne, puis cassez une application :</p>
+<div class="bloc"><pre><code>Pendant l'enquête, appelle aussi detecter_anomalies sur le namespace de l'alerte
+et signale tout autre pod au comportement inhabituel.</code></pre></div>
+<p>La fiche de l'incident montre l'appel dans l'enquête. Sans alerte, posez la question vous-même : <code>cd tp2-mcp && python -m agent.enqueteur --namespace demo</code>.</p>
+<div class="question"><b>Question.</b> Cette consigne n'est pas passée par l'examen. Que faudrait-il ajouter pour l'évaluer ?</div>
+<details class="reponse"><summary>Réponse</summary><p>Les pannes enregistrées ne contiennent pas de réponse pour <code>detecter_anomalies</code>, et l'outil n'est pas proposé pendant l'examen. Il faut enregistrer sa réponse dans <code>pannes.yaml</code> et ajouter une panne où elle est utile. Règle générale : un nouvel outil arrive avec ses questions d'examen.</p></details>
+<p>Les quatre jours se rejoignent dans un seul agent : l'alerte (TP1), les outils (TP2), les connaissances de l'équipe (TP3), un modèle entraîné et une configuration choisie sur preuves (TP4).</p>
 
 <h2 id="s6"><span class="n">6</span>Et Kubeflow ?</h2>
 <p><b>Kubeflow</b> est une plateforme ML complète sur Kubernetes : pipelines (Kubeflow Pipelines, qui s'appuie historiquement sur Argo Workflows), notebooks, réglage d'hyperparamètres (Katib), entraînement distribué, service de modèles (KServe). Elle répond aux besoins d'une équipe data science entière, au prix d'une installation lourde. On ne l'installe pas sur les clusters du TP ; le formateur peut en faire une démonstration.</p>
@@ -148,21 +191,27 @@ cd tp2-mcp && python -m agent.enqueteur --namespace demo</code></pre></div>
 <h2 id="s7"><span class="n">7</span>Défis, dépannage, à rendre</h2>
 <ol>
 <li><b>Déclencher sur Git.</b> Avec Argo Events (ou un pipeline GitLab qui appelle <code>argo submit</code>), lancez <code>evaluation-agent</code> à chaque modification de <code>tp4-mlops/variantes/</code>.</li>
+<li><b>Votre panne dans l'examen.</b> Prenez un incident réel que l'agent a raté, ajoutez-le à <code>tp2-mcp/evaluation/pannes.yaml</code>, reconstruisez l'image et relancez. L'empreinte de l'examen change : les anciennes notes ne sont plus comparables.</li>
 <li><b>Porte de qualité pour les anomalies.</b> Ajoutez au workflow <code>anomalies</code> une étape qui vérifie que la nouvelle version détecte encore l'OOM (données enregistrées lors de l'incident) avant de déplacer l'alias.</li>
-<li><b>Réindexation automatique.</b> Ajoutez un WorkflowTemplate qui réindexe les runbooks (TP3) puis relance l'évaluation de la recherche, et enregistre hit@3 dans MLflow.</li>
+<li><b>Réindexation automatique.</b> Ajoutez un WorkflowTemplate qui réindexe les runbooks (TP3) puis relance l'évaluation de la recherche (<code>python -m evaluation_rag.evaluer recherche</code>, déjà dans l'image), et enregistre hit@3 dans MLflow.</li>
 </ol>
 <table>
 <tr><th>Symptôme</th><th>Correction</th></tr>
 <tr><td>« workflowtaskresults.argoproj.io is forbidden »</td><td>Workflow lancé sans <code>serviceAccountName: argo-workflow</code>, ou hors du namespace <code>mlops</code></td></tr>
 <tr><td>Étape <code>evaluer</code> : « Invalid Host header » ou connexion refusée vers MLflow</td><td>VM outils injoignable depuis le cluster, ou adresse absente de <code>MLFLOW_SERVER_ALLOWED_HOSTS</code> (voir <code>vm-outils/README.md</code>)</td></tr>
-<tr><td>Étape <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
+<tr><td>Étape <code>evaluer</code> : « aucun essai n'a abouti »</td><td>Le modèle ne répond pas : clé absente (Secret <code>llm-cle</code>, étape 2), modèle inconnu du moteur, ou Ollama arrêté. Ce n'est pas compté comme une note</td></tr>
+<tr><td>Étape <code>evaluer</code> : <code>KeyError: 'RAG_DSN'</code></td><td>Le RAG est allumé mais le Secret <code>rag-dsn</code> n'est pas dans <code>mlops</code> (étape 2)</td></tr>
+<tr><td>Page MLOps : « renseignez… votre expérience »</td><td>Page Intégrations, carte MLflow : adresse et expérience <code>tp4-&lt;candidat&gt;</code></td></tr>
+<tr><td>Page MLOps : aucune variante</td><td>ConfigMap <code>variantes-prompt</code> absente, ou <code>00-mlops.yaml</code> pas réappliqué (droit de lecture de la console)</td></tr>
+<tr><td>Étapes <code>evaluer</code> ou <code>choisir</code> : 403 sur <code>configurationagents</code></td><td>Role <code>promouvoir-configuration</code> absent (<code>00-mlops.yaml</code>), ou TP1 partie 9 non faite</td></tr>
 <tr><td>« seulement N lignes : laisser tourner Prometheus plus longtemps »</td><td>Trop peu d'historique : réduire <code>-p heures=</code> n'aide pas ; attendre, ou garder les applications de <code>demo</code> en marche</td></tr>
 <tr><td>Service anomalies toujours en 503</td><td>L'étape <code>recharger</code> a échoué : <code>curl -X POST localhost:8090/recharger</code></td></tr>
 </table>
 <h3>À rendre</h3>
 <ul>
-<li>La capture du graphe d'un workflow <code>evaluation-agent</code> terminé et la comparaison des runs dans MLflow.</li>
-<li>La décision de l'étape <code>choisir</code> et la <code>ConfigurationAgent</code> après promotion.</li>
+<li>La capture de la page MLOps après un examen réel, et le graphe du workflow dans Argo.</li>
+<li>Une panne ratée expliquée avec sa trace Langfuse.</li>
+<li>La <code>ConfigurationAgent</code> après la mise en service, ou la raison du refus.</li>
 <li>Le registre MLflow avec au moins deux versions du modèle d'anomalies, et le score du pod <code>traitement-lots</code>.</li>
 <li>Le journal d'une enquête de l'agent qui utilise <code>detecter_anomalies</code>.</li>
 </ul>

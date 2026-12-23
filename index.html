@@ -42,6 +42,7 @@ pre code{background:none;padding:0;font-size:inherit;color:inherit}
 details.reponse{margin:-8px 0 16px;padding:0 16px 8px;background:var(--papier);border-left:4px solid var(--encre)}
 details.reponse summary{cursor:pointer;color:var(--vert);font-weight:600}
 table{border-collapse:collapse;width:100%;margin:14px 0;background:var(--papier);font-size:.95rem}
+td,th{overflow-wrap:anywhere}
 th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--trait)}
 th{background:#eef0eb}
 .schema{background:var(--papier);border:1px solid var(--trait);border-radius:6px;padding:16px;overflow-x:auto}
@@ -86,7 +87,7 @@ details.fichier .contenu{padding:4px 16px 16px}
 <tr><td>1 (bonus) ou 4</td><td><a href="tp1.html#s9">TP1 partie 9 — Console et opérateur</a></td><td>CRD <code>RegleAlerte</code> et <code>ConfigurationAgent</code>, opérateur kopf, console web, bac à sable de prompts</td><td>Optimisation de prompt, comparaison de modèles</td></tr>
 <tr><td>2</td><td><a href="tp2.html">TP2 — MCP et agent outillé</a></td><td>Serveur MCP dans le cluster, agent LangGraph qui choisit ses outils, branchement à VS Code et Claude Desktop, outils d'écriture avec confirmation</td><td>Appel d'outils, boucle ReAct, MCP (outils, ressources, prompts, élicitation), sécurité des agents</td></tr>
 <tr><td>3</td><td><a href="tp3.html">TP3 — RAG et évaluation</a></td><td>pgvector, indexation des runbooks, recherche hybride, outil MCP <code>chercher_runbook</code>, jeu de test, traces Langfuse</td><td>Embeddings, découpage, recherche hybride, évaluation, observabilité</td></tr>
-<tr><td>4</td><td><a href="tp4.html">TP4 — MLOps</a></td><td>Argo Workflows : évaluation de configurations et promotion ; Isolation Forest entraîné, versionné et servi ; outil MCP <code>detecter_anomalies</code></td><td>LLMOps, suivi d'expériences, registre de modèles, réentraînement, portes de qualité</td></tr>
+<tr><td>4</td><td><a href="tp4.html">TP4 — MLOps</a></td><td>Le même agent passe un examen (12 pannes du TP2) avant chaque changement, lancé et validé depuis la console ; Isolation Forest entraîné, versionné et servi ; outil MCP <code>detecter_anomalies</code></td><td>LLMOps, suivi d'expériences, registre de modèles, réentraînement, portes de qualité</td></tr>
 <tr><td>Final</td><td><a href="tp5.html">TP5 — Automatisation avec n8n</a></td><td>Alertes enrichies du diagnostic et routées, assistant d'astreinte n8n branché sur le serveur MCP, évaluation hebdomadaire avec promotion approuvée par email, rapport quotidien rédigé par le LLM</td><td>Workflow ou agent, approbation humaine, nœuds IA, séparation calcul / rédaction, exploitation</td></tr>
 </table>
 

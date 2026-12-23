@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1164 560" font-family="Inter,Segoe UI,Arial,sans-serif"><style>.t{font-size:15px;font-weight:700;fill:#17212b;text-anchor:middle}.s{font-size:12.5px;fill:#4b5863;text-anchor:middle}.h{font-size:15px;font-weight:700}</style>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f5b8f"/></marker><marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5a3ea6"/></marker></defs><rect width="1164" height="560" fill="#fff"/>
+<text x="20" y="28" class="h" fill="#1f5b8f">1. Choisir la meilleure configuration de l’agent (LLMOps)</text>
+<rect x="20" y="46" width="196" height="92" rx="8" fill="#f2f7fc" stroke="#1f5b8f" stroke-width="1.6"/><text x="118.0" y="80.0" class="t">Lancer un examen</text><text x="118.0" y="98.0" class="s">console, page MLOps</text><text x="118.0" y="114.0" class="s">ou argo submit</text>
+<rect x="252" y="46" width="196" height="92" rx="8" fill="#f2f7fc" stroke="#1f5b8f" stroke-width="1.6"/><text x="350.0" y="80.0" class="t">Argo : evaluation-agent</text><text x="350.0" y="98.0" class="s">chaque modèle × consignes</text><text x="350.0" y="114.0" class="s">+ la configuration en service</text>
+<rect x="484" y="46" width="196" height="92" rx="8" fill="#f2f7fc" stroke="#1f5b8f" stroke-width="1.6"/><text x="582.0" y="80.0" class="t">Examen du TP2</text><text x="582.0" y="98.0" class="s">12 pannes enregistrées</text><text x="582.0" y="114.0" class="s">le vrai code de agent-ia</text>
+<rect x="716" y="46" width="196" height="92" rx="8" fill="#f2f7fc" stroke="#1f5b8f" stroke-width="1.6"/><text x="814.0" y="80.0" class="t">MLflow</text><text x="814.0" y="98.0" class="s">la note de chaque</text><text x="814.0" y="114.0" class="s">configuration, conservée</text>
+<rect x="948" y="46" width="196" height="92" rx="8" fill="#f2f7fc" stroke="#1f5b8f" stroke-width="1.6"/><text x="1046.0" y="80.0" class="t">Mettre en service</text><text x="1046.0" y="98.0" class="s">console : tableau des notes</text><text x="1046.0" y="114.0" class="s">un humain décide</text>
+<path d="M216 92H250" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M448 92H482" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M680 92H714" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M912 92H946" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<rect x="20" y="212" width="1124" height="124" rx="10" fill="#fbfcfd" stroke="#17212b" stroke-width="2"/><text x="40" y="238" class="h" fill="#17212b">agent-ia : le même agent depuis le TP1</text>
+<rect x="40" y="256" width="200" height="62" rx="8" fill="#fff" stroke="#17212b" stroke-width="1.6"/><text x="140.0" y="283.5" class="t">Alerte</text><text x="140.0" y="301.5" class="s">TP1</text>
+<rect x="261" y="256" width="200" height="62" rx="8" fill="#fff" stroke="#17212b" stroke-width="1.6"/><text x="361.0" y="283.5" class="t">Enquête MCP</text><text x="361.0" y="301.5" class="s">TP2 : outils de mcp-k8s</text>
+<rect x="482" y="256" width="200" height="62" rx="8" fill="#fff" stroke="#17212b" stroke-width="1.6"/><text x="582.0" y="283.5" class="t">Runbooks</text><text x="582.0" y="301.5" class="s">TP3 : RAG</text>
+<rect x="703" y="256" width="200" height="62" rx="8" fill="#fff" stroke="#17212b" stroke-width="1.6"/><text x="803.0" y="283.5" class="t">Diagnostic + garde-fous</text><text x="803.0" y="301.5" class="s">modèle et consignes</text>
+<rect x="924" y="256" width="200" height="62" rx="8" fill="#fff" stroke="#17212b" stroke-width="1.6"/><text x="1024.0" y="283.5" class="t">Accord humain</text><text x="1024.0" y="301.5" class="s">TP1</text>
+<path d="M240 287H259" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M461 287H480" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M682 287H701" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M903 287H922" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<path d="M1046.0 138V175H803V254" fill="none" stroke="#1f5b8f" stroke-width="2" marker-end="url(#b)"/>
+<text x="817" y="196" class="s" style="text-anchor:start">ConfigurationAgent : utilisée au prochain incident</text>
+<text x="20" y="540" class="h" fill="#5a3ea6">2. Entraîner un détecteur de pods inhabituels (MLOps classique)</text>
+<rect x="20" y="422" width="196" height="92" rx="8" fill="#f7f5fc" stroke="#5a3ea6" stroke-width="1.6"/><text x="118.0" y="456.0" class="t">Prometheus</text><text x="118.0" y="474.0" class="s">6 h de mesures :</text><text x="118.0" y="490.0" class="s">mémoire, CPU, redémarrages</text>
+<rect x="252" y="422" width="196" height="92" rx="8" fill="#f7f5fc" stroke="#5a3ea6" stroke-width="1.6"/><text x="350.0" y="456.0" class="t">Argo : anomalies</text><text x="350.0" y="474.0" class="s">entraîne le modèle,</text><text x="350.0" y="490.0" class="s">chaque nuit</text>
+<rect x="484" y="422" width="196" height="92" rx="8" fill="#f7f5fc" stroke="#5a3ea6" stroke-width="1.6"/><text x="582.0" y="456.0" class="t">MLflow</text><text x="582.0" y="474.0" class="s">version 1, 2, 3…</text><text x="582.0" y="490.0" class="s">alias champion</text>
+<rect x="716" y="422" width="196" height="92" rx="8" fill="#f7f5fc" stroke="#5a3ea6" stroke-width="1.6"/><text x="814.0" y="456.0" class="t">Service anomalies</text><text x="814.0" y="474.0" class="s">charge le champion,</text><text x="814.0" y="490.0" class="s">donne un score par pod</text>
+<rect x="948" y="422" width="196" height="92" rx="8" fill="#f7f5fc" stroke="#5a3ea6" stroke-width="1.6"/><text x="1046.0" y="464.5" class="t">Outil detecter_anomalies</text><text x="1046.0" y="482.5" class="s">ajouté au serveur mcp-k8s</text>
+<path d="M216 468H250" fill="none" stroke="#5a3ea6" stroke-width="2" marker-end="url(#v)"/>
+<path d="M448 468H482" fill="none" stroke="#5a3ea6" stroke-width="2" marker-end="url(#v)"/>
+<path d="M680 468H714" fill="none" stroke="#5a3ea6" stroke-width="2" marker-end="url(#v)"/>
+<path d="M912 468H946" fill="none" stroke="#5a3ea6" stroke-width="2" marker-end="url(#v)"/>
+<path d="M1046.0 422V380H361V320" fill="none" stroke="#5a3ea6" stroke-width="2" marker-end="url(#v)"/>
+<text x="375" y="372" class="s" style="text-anchor:start">un outil de plus pendant l’enquête : où regarder ?</text>
+</svg>

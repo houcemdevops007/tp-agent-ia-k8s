@@ -38,7 +38,7 @@
         "url": "http://IP_NOEUD:30746/api/v1/workflows/mlops/submit",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"namespace\": \"mlops\",\n  \"resourceKind\": \"WorkflowTemplate\",\n  \"resourceName\": \"evaluation-agent\",\n  \"submitOptions\": {\n    \"parameters\": [\n      \"promouvoir=false\"\n    ],\n    \"labels\": \"declencheur=n8n\"\n  }\n}",
+        "jsonBody": "{\n  \"namespace\": \"mlops\",\n  \"resourceKind\": \"WorkflowTemplate\",\n  \"resourceName\": \"evaluation-agent\",\n  \"submitOptions\": {\n    \"parameters\": [\n      \"promouvoir=non\"\n    ],\n    \"labels\": \"declencheur=n8n\"\n  }\n}",
         "options": {}
       },
       "id": "25c5e21c-42be-50e2-aa10-10b2ab8a2d97",
@@ -175,7 +175,7 @@
         "url": "http://IP_VM_OUTILS:5000/api/2.0/mlflow/runs/search",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ experiment_ids: [$json.experiment.experiment_id], filter: \"tags.workflow = '\" + $('État du workflow').last().json.metadata.name + \"'\", order_by: ['metrics.taux_action_correcte DESC', 'metrics.duree_moyenne_s ASC'], max_results: 50 }) }}",
+        "jsonBody": "={{ JSON.stringify({ experiment_ids: [$json.experiment.experiment_id], filter: \"tags.workflow = '\" + $('État du workflow').last().json.metadata.name + \"'\", order_by: ['metrics.note DESC', 'metrics.duree_moyenne_s ASC'], max_results: 50 }) }}",
         "options": {}
       },
       "id": "a2aca1e9-dda1-5175-bdd5-389890800fe4",
@@ -189,7 +189,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// W3 · nœud « Classement » — résume les runs MLflow d'une évaluation pour la demande d'approbation.\n// Entrée : réponse de POST /api/2.0/mlflow/runs/search, déjà triée (meilleur taux, puis plus rapide).\nconst valeurs = (liste) => Object.fromEntries((liste || []).map((x) => [x.key, x.value]));\nconst runs = ($input.first().json.runs || []).map((r) => {\n  const m = valeurs(r.data.metrics);\n  const p = valeurs(r.data.params);\n  const t = valeurs(r.data.tags);\n  return {\n    run_id: r.info.run_id,\n    modele: p.modele || '?',\n    variante: t.variante || p.variante || '?',\n    taux: Number(m.taux_action_correcte ?? 0),\n    duree: Number(m.duree_moyenne_s ?? 0),\n    champion: t.champion === 'oui',\n  };\n});\nif (!runs.length) {\n  throw new Error(\"Aucun run MLflow pour ce workflow : vérifiez l'expérience tp4-CANDIDAT et le tag workflow\");\n}\nconst meilleure = runs[0];\nconst champion = runs.find((r) => r.champion) || null;\nconst lignes = runs.map((r) => `${r.modele} / ${r.variante} : ${(r.taux * 100).toFixed(0)} % en ${r.duree.toFixed(1)} s`);\nconst texte = [\n  `Évaluation ${$('État du workflow').last().json.metadata.name}`,\n  '',\n  ...lignes,\n  '',\n  `Meilleure : ${meilleure.modele} / ${meilleure.variante} (${(meilleure.taux * 100).toFixed(0)} %).`,\n  'La promotion ne se fera que si elle atteint le seuil (80 %) et bat le champion actuel.',\n  'Détail dans MLflow : http://IP_VM_OUTILS:5000',\n].join('\\n');\nreturn [{ json: { meilleure, champion, runs, texte } }];\n"
+        "jsCode": "// W3 · nœud « Classement » — résume les runs MLflow d'une évaluation pour la demande d'approbation.\n// Entrée : réponse de POST /api/2.0/mlflow/runs/search, déjà triée (meilleure note, puis plus rapide).\n// Le tag « verdict » vient de l'étape choisir du TP4 : possible, ou la raison qui empêche la mise en service.\nconst valeurs = (liste) => Object.fromEntries((liste || []).map((x) => [x.key, x.value]));\nconst runs = ($input.first().json.runs || []).map((r) => {\n  const m = valeurs(r.data.metrics);\n  const p = valeurs(r.data.params);\n  const t = valeurs(r.data.tags);\n  return {\n    run_id: r.info.run_id,\n    modele: p.modele || '?',\n    variante: p.variante || '?',\n    note: Number(m.note ?? 0),\n    duree: Number(m.duree_moyenne_s ?? 0),\n    verdict: t.verdict || 'non jugé',\n  };\n});\nif (!runs.length) {\n  throw new Error(\"Aucun run MLflow pour ce workflow : vérifiez l'expérience tp4-CANDIDAT et le tag workflow\");\n}\nconst meilleure = runs.find((r) => r.verdict === 'possible');\nif (!meilleure) return [];      // rien à valider : l'agent garde sa configuration, personne n'est dérangé\nconst lignes = runs.map((r) => `${r.modele} / ${r.variante} : ${r.note.toFixed(0)} % en ${r.duree.toFixed(1)} s — ${r.verdict}`);\nconst texte = [\n  `Évaluation ${$('État du workflow').last().json.metadata.name}`,\n  '',\n  ...lignes,\n  '',\n  `À valider : ${meilleure.modele} / ${meilleure.variante} (${meilleure.note.toFixed(0)} %).`,\n  'Elle fait mieux que la configuration en service, sans action bloquée par les garde-fous.',\n  'Détail dans MLflow : http://IP_VM_OUTILS:5000',\n].join('\\n');\nreturn [{ json: { meilleure, runs, texte } }];\n"
       },
       "id": "ee7eeaf5-eafd-5c45-b9d0-42fd6a213ff9",
       "name": "Classement",
@@ -205,7 +205,7 @@
         "operation": "sendAndWait",
         "fromEmail": "n8n-CANDIDAT@lab.local",
         "toEmail": "formateur@lab.local",
-        "subject": "=Promouvoir {{ $json.meilleure.modele }} / {{ $json.meilleure.variante }} ({{ $json.meilleure.taux }}) ?",
+        "subject": "=Promouvoir {{ $json.meilleure.modele }} / {{ $json.meilleure.variante }} ({{ $json.meilleure.note }} %) ?",
         "message": "={{ $json.texte }}",
         "approvalOptions": {
           "values": {
@@ -274,7 +274,7 @@
         "url": "http://IP_NOEUD:30746/api/v1/workflows/mlops/submit",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ namespace: 'mlops', resourceKind: 'WorkflowTemplate', resourceName: 'promotion-agent', submitOptions: { labels: 'declencheur=n8n', parameters: ['evaluation=' + $('État du workflow').last().json.metadata.name, 'seuil=0.8'] } }) }}",
+        "jsonBody": "={{ JSON.stringify({ namespace: 'mlops', resourceKind: 'WorkflowTemplate', resourceName: 'promotion-agent', submitOptions: { labels: 'declencheur=n8n', parameters: ['evaluation=' + $('État du workflow').last().json.metadata.name, 'seuil=80'] } }) }}",
         "options": {}
       },
       "id": "fb3555fe-509a-5802-a022-974fbc6980ff",

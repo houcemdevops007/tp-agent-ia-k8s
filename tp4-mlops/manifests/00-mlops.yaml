@@ -17,7 +17,7 @@ data:
   PROMETHEUS_URL: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090
   MLFLOW_DISABLE_TELEMETRY: "true"
 ---
-# L'étape « choisir » modifie la ConfigurationAgent du TP1 : seulement celle-là, seulement en patch.
+# Le pipeline lit la ConfigurationAgent du TP1 (examen de la configuration en service) et peut la modifier : elle seule.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -36,3 +36,23 @@ metadata:
   namespace: agent-ia
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: promouvoir-configuration}
 subjects: [{kind: ServiceAccount, name: argo-workflow, namespace: mlops}]
+---
+# La console du TP1 propose les variantes de prompt dans sa page MLOps : elle lit cette ConfigMap, rien d'autre dans mlops.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lire-variantes
+  namespace: mlops
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [variantes-prompt]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: console-lire-variantes
+  namespace: mlops
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: lire-variantes}
+subjects: [{kind: ServiceAccount, name: agent-ia-console, namespace: agent-ia}]

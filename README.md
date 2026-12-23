@@ -7,7 +7,7 @@
 | 1 bis | `bedrock.html` — annexe du TP1 : l'agent avec Amazon Bedrock (console AWS, clé d'API, CloudWatch, CloudTrail, coûts) | `bedrock/`, `assets/bedrock/` |
 | 2 | `tp2.html` — TP2 serveur MCP, agent LangGraph, mémoire longue et planification | `tp2-mcp/` |
 | 3 | `tp3.html` — TP3 RAG (pgvector), évaluation, Langfuse | `tp3-rag/` |
-| 4 | `tp4.html` — TP4 MLOps : Argo Workflows, MLflow, détection d'anomalies | `tp4-mlops/` |
+| 4 | `tp4.html` — TP4 MLOps : le même agent passe un examen avant chaque changement (Argo Workflows, MLflow, console), détection d'anomalies | `tp4-mlops/` |
 | Final | `tp5.html` — TP5 automatisation avec n8n : alertes enrichies, assistant MCP, promotion approuvée, rapport quotidien | `tp5-n8n/` |
 | — | `cluster-k3s/` — cluster k3s de 3 nœuds (1 master, 2 workers) par Ansible, pour les TP | `cluster-k3s/README.md` |
 | — | `index.html` — accueil : programme et infrastructure | `vm-outils/` (VM Langfuse + MLflow + n8n) |
@@ -69,6 +69,7 @@ Elle sert aussi de poste de pilotage :
 | Règles et silences | Règles d'alerte (test et aperçu sur la dernière heure), silences Alertmanager |
 | Agent et prompt | Modèle, température, consignes, garde-fous ; historique des versions avec écart et retour arrière |
 | Bac à sable et banc | Deux réponses et leur écart ; banc de test de plusieurs modèles ou moteurs sur toutes les pannes, avec un score |
+| MLOps | TP4 : examen de plusieurs configurations de l'agent (Argo), notes panne par panne (MLflow), mise en service après accord humain, pods inhabituels |
 | Intégrations | Serveur MCP (TP2), RAG et Langfuse (TP3), MLflow, service d'anomalies et Argo (TP4), n8n (TP5) |
 | Paramètres | Moteur LLM (Ollama ou API compatible OpenAI : vLLM, OpenRouter, OpenAI) et SMTP, avec clé et mot de passe dans un Secret |
 

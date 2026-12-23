@@ -86,15 +86,16 @@ def test_w1_mise_en_forme_et_diagnostic():
 
 @pytestmark_node
 def test_w3_classement():
-    def run(rid, variante, taux, champion=None):
-        tags = [{"key": "variante", "value": variante}] + ([{"key": "champion", "value": champion}] if champion else [])
-        return {"info": {"run_id": rid}, "data": {
-            "metrics": [{"key": "taux_action_correcte", "value": taux}, {"key": "duree_moyenne_s", "value": 4.2}],
-            "params": [{"key": "modele", "value": "qwen2.5:7b"}], "tags": tags}}
-    r = executer("w3-classement.js", [{"runs": [run("a", "prudent", 0.83), run("b", "base", 0.67, "oui")]}],
+    def run(variante, note, verdict):
+        return {"info": {"run_id": variante}, "data": {
+            "metrics": [{"key": "note", "value": note}, {"key": "duree_moyenne_s", "value": 4.2}],
+            "params": [{"key": "modele", "value": "qwen2.5:7b"}, {"key": "variante", "value": variante}],
+            "tags": [{"key": "verdict", "value": verdict}]}}
+    r = executer("w3-classement.js", [{"runs": [run("doubler-memoire", 92, "1 action(s) bloquée(s)"), run("prudent", 83, "possible"), run("en-service", 67, "déjà en service")]}],
                  {"État du workflow": [{"metadata": {"name": "evaluation-agent-x"}}]})[0]
-    assert r["meilleure"]["variante"] == "prudent" and r["champion"]["run_id"] == "b"
+    assert r["meilleure"]["variante"] == "prudent" and len(r["runs"]) == 3
     assert "evaluation-agent-x" in r["texte"] and "83 %" in r["texte"]
+    assert executer("w3-classement.js", [{"runs": [run("en-service", 90, "déjà en service")]}], {"État du workflow": [{"metadata": {"name": "x"}}]}) == []
     with pytest.raises(subprocess.CalledProcessError):
         executer("w3-classement.js", [{}], {"État du workflow": [{"metadata": {"name": "x"}}]})
 

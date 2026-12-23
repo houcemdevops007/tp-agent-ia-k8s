@@ -14,7 +14,7 @@ spec:
   arguments:
     parameters:
       - {name: evaluation}             # nom du workflow evaluation-agent dont on reprend les runs MLflow
-      - {name: seuil, value: "0.8"}
+      - {name: seuil, value: "80"}
       - {name: image, value: IMAGE_MLOPS}
   templates:
     - name: promouvoir
@@ -24,7 +24,7 @@ spec:
         args:
           - --workflow={{workflow.parameters.evaluation}}
           - --seuil={{workflow.parameters.seuil}}
-          - --promouvoir=true
+          - --promouvoir=oui
         envFrom:
           - configMapRef: {name: mlops-config}
       outputs:
