@@ -129,6 +129,8 @@ python -m evaluation.evaluer diagnostic --avec-rag --sortie avec.json</code></pr
 <p>Avec les variables Langfuse définies, <code>enqueteur.py</code> ajoute un <code>CallbackHandler</code> LangChain : chaque appel au modèle et chaque appel d'outil devient une observation de la trace.</p>
 <div class="bloc"><pre><code>cd ../tp2-mcp && python -m agent.enqueteur --namespace demo</code></pre></div>
 <p>Dans Langfuse, la trace montre l'arbre de l'enquête : appels au modèle (avec le nombre de tokens), appels d'outils avec leurs arguments et leurs résultats. C'est l'équivalent, pour un agent, des traces distribuées pour un microservice.</p>
+<label class="etape"><input type="checkbox"><span>Tracer les vrais incidents de agent-ia</span></label>
+<p>L'évaluation et l'enquêteur se lancent à la main. Pour l'agent qui reçoit les alertes, l'envoi s'active dans la console : page <b>Intégrations</b>, carte Langfuse. Suivez la partie 9.13 du TP1. Chaque fiche d'incident a alors un bouton <b>Ouvrir la trace dans Langfuse</b>.</p>
 <div class="question"><b>Question.</b> Un collègue dit : « l'agent s'est trompé hier sur la panne de paiement ». Sans Langfuse, que pouvez-vous lui répondre ? Avec ?</div>
 <details class="reponse"><summary>Réponse</summary><p>Sans traces, presque rien : on ne sait ni ce que le modèle a reçu, ni quels outils il a appelés, ni ce qu'ils ont renvoyé. Avec la trace, on voit l'étape fautive : un outil a renvoyé une erreur, la recherche a remonté un mauvais runbook, ou le modèle a mal lu des faits corrects. Chaque cause a sa correction : RBAC, runbook ou découpage, prompt ou modèle. La panne rejoint ensuite le jeu de test pour qu'elle ne revienne pas.</p></details>
 
